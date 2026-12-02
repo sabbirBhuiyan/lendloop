@@ -4,9 +4,9 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 /**
- * Modal built on the native <dialog> element: the browser provides focus
- * trapping, Escape to close, inert background and the top layer, so there
- * is no hand-rolled focus management to get wrong.
+ * Modal on the native <dialog>: the browser provides the focus trap,
+ * Escape to close, the inert background and the top layer. Styled as
+ * the notebook card: an ink head over a white page.
  */
 export function Dialog({
   isOpen,
@@ -38,32 +38,35 @@ export function Dialog({
       onClose={onClose}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-0 shadow-xl ring-1 ring-stone-200"
+      className="entry m-auto w-[calc(100%-2rem)] max-w-lg p-0"
     >
       {isOpen ? (
-        <div className="p-6">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <div>
-              <h2 id={titleId} className="text-lg font-semibold text-stone-900">
-                {title}
-              </h2>
-              {description ? (
-                <p id={descriptionId} className="mt-1 text-sm text-stone-600">
-                  {description}
-                </p>
-              ) : null}
-            </div>
+        <>
+          <div className="entry-head">
+            <h2
+              id={titleId}
+              className="text-paper font-body text-md font-medium tracking-normal"
+            >
+              {title}
+            </h2>
             <button
               type="button"
               onClick={onClose}
-              className="-m-1 rounded-lg p-1 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="text-paper relative -mr-2 grid size-9 place-items-center rounded-[var(--radius-pill)] after:absolute after:-inset-1 after:content-['']"
               aria-label="Close"
             >
               <X className="size-5" aria-hidden />
             </button>
           </div>
-          {children}
-        </div>
+          <div className="p-6">
+            {description ? (
+              <p id={descriptionId} className="mb-5">
+                {description}
+              </p>
+            ) : null}
+            {children}
+          </div>
+        </>
       ) : null}
     </dialog>
   );

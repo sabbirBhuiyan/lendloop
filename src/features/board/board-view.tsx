@@ -9,24 +9,24 @@ import {
 } from '@convex/lib/domain';
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { BadgeCheck, PackageSearch, Plus } from 'lucide-react';
+import { BadgeCheck, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 
-import { CategoryIcon } from '@/components/category-icon';
 import {
-  Badge,
   Button,
-  Card,
+  Chip,
   EmptyState,
   PageHeader,
-  SkeletonList,
+  SkeletonRows,
   cx,
 } from '@/components/ui/primitives';
 import { RemoveToolDialog } from '@/features/admin/remove-tool-dialog';
 import { RequestDialog } from '@/features/loans/request-dialog';
-import { formatDate, formatPeriod } from '@/lib/format';
+import { CategoryGlyph, ToolIcon } from '@/components/category-icon';
+import { Period } from '@/features/shared/period';
+import { formatDate } from '@/lib/format';
 
 type BoardTool = FunctionReturnType<typeof api.tools.listBoard>[number];
 
@@ -41,6 +41,8 @@ export function BoardView() {
   const category = parseCategory(searchParams.get('category'));
   const tools = useQuery(api.tools.listBoard, { category });
   const me = useQuery(api.users.me);
+  const [query, setQuery] = useState('');
+  const find = useDeferredValue(query.trim().toLowerCase());
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
   const [removing, setRemoving] = useState<BoardTool | null>(null);
 
@@ -48,75 +50,124 @@ export function BoardView() {
     const params = new URLSearchParams(searchParams);
     if (next) params.set('category', next);
     else params.delete('category');
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, {
+    const search = params.toString();
+    router.replace(search ? `${pathname}?${search}` : pathname, {
       scroll: false,
     });
   };
+
+  const shown = tools?.filter(
+    (tool) =>
+      !find ||
+      tool.name.toLowerCase().includes(find) ||
+      tool.description.toLowerCase().includes(find),
+  );
 
   return (
     <>
       <PageHeader
         title="Tool board"
-        description="Everything your neighbours are lending. Request a tool for the dates you need."
+        description="Everything your neighbours are lending. Request a tool for the days you need it."
         action={
           <Link
             href="/listings?new=1"
-            className="bg-brand-600 hover:bg-brand-700 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-medium text-white shadow-sm"
+            className="btn btn-primary btn-sm whitespace-nowrap"
           >
             <Plus className="size-4" aria-hidden /> List a tool
           </Link>
         }
       />
 
-      <div
-        role="group"
-        aria-label="Filter by category"
-        className="mb-6 flex flex-wrap gap-2"
-      >
-        <FilterChip isActive={!category} onClick={() => setCategory(undefined)}>
-          All
-        </FilterChip>
-        {TOOL_CATEGORIES.map((value) => (
-          <FilterChip
-            key={value}
-            isActive={category === value}
-            onClick={() => setCategory(value)}
+      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-center">
+        <div className="field">
+          <label htmlFor="board-find">Find a thing</label>
+          <input
+            id="board-find"
+            type="search"
+            name="find"
+            autoComplete="off"
+            className="field-control"
+            placeholder="Drill, ladder, tent"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <div
+          role="group"
+          aria-label="Filter by category"
+          className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+        >
+          <CategoryTab
+            isActive={!category}
+            onClick={() => setCategory(undefined)}
           >
-            {CATEGORY_LABELS[value]}
-          </FilterChip>
-        ))}
+            All
+          </CategoryTab>
+          {TOOL_CATEGORIES.map((value) => (
+            <CategoryTab
+              key={value}
+              isActive={category === value}
+              onClick={() => setCategory(value)}
+            >
+              <CategoryGlyph category={value} />
+              {CATEGORY_LABELS[value]}
+            </CategoryTab>
+          ))}
+        </div>
       </div>
 
-      {tools === undefined ? (
-        <SkeletonList rows={4} />
-      ) : tools.length === 0 ? (
+      {shown === undefined ? (
+        <SkeletonRows rows={5} />
+      ) : shown.length === 0 ? (
         <EmptyState
-          icon={<PackageSearch className="size-8" />}
-          title="No tools here yet"
+          title={
+            find
+              ? `Nothing called “${query.trim()}”`
+              : 'Nothing on this shelf yet'
+          }
+          action={
+            <Link
+              href="/listings?new=1"
+              className="btn btn-sm whitespace-nowrap"
+            >
+              List something you own
+            </Link>
+          }
         >
-          {category ? 'Try another category, or ' : ''}
-          <Link
-            href="/listings?new=1"
-            className="text-brand-700 font-medium underline"
-          >
-            list something you own
-          </Link>
-          .
+          {find || category
+            ? 'Try another word or category, or lend something of your own.'
+            : 'When a neighbour lists a tool, it appears here.'}
         </EmptyState>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {tools.map((tool) => (
-            <li key={tool._id}>
-              <ToolCard
-                tool={tool}
-                isAdmin={me?.role === 'admin'}
-                onRequest={() => setRequesting(tool)}
-                onRemove={() => setRemoving(tool)}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="sheet overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">
+              Tools on the board
+              {category ? `, ${CATEGORY_LABELS[category]}` : ''}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">Lender</th>
+                <th scope="col">Status</th>
+                <th scope="col">
+                  <span className="visually-hidden">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((tool) => (
+                <ToolRow
+                  key={tool._id}
+                  tool={tool}
+                  isAdmin={me?.role === 'admin'}
+                  onRequest={() => setRequesting(tool)}
+                  onRemove={() => setRemoving(tool)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <RequestDialog tool={requesting} onClose={() => setRequesting(null)} />
@@ -128,7 +179,7 @@ export function BoardView() {
   );
 }
 
-function FilterChip({
+function CategoryTab({
   isActive,
   onClick,
   children,
@@ -143,10 +194,10 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={isActive}
       className={cx(
-        'min-h-9 rounded-full px-3.5 text-sm font-medium ring-1 transition-colors ring-inset',
+        'inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)] active:translate-y-px',
         isActive
-          ? 'bg-stone-900 text-white ring-stone-900'
-          : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-100',
+          ? 'bg-accent text-accent-ink'
+          : 'text-muted hover:bg-paper-3 hover:text-ink',
       )}
     >
       {children}
@@ -154,22 +205,35 @@ function FilterChip({
   );
 }
 
-function AvailabilityBadge({
-  availability,
-}: {
-  availability: BoardTool['availability'];
-}) {
-  if (availability.state === 'on_loan') {
-    return availability.isOverdue ? (
-      <Badge tone="red">Overdue since {formatDate(availability.until)}</Badge>
-    ) : (
-      <Badge tone="amber">On loan until {formatDate(availability.until)}</Badge>
-    );
-  }
-  return <Badge tone="green">Available</Badge>;
+function StatusCell({ tool }: { tool: BoardTool }) {
+  const { availability } = tool;
+  // Booked periods are sorted and still running or ahead; while the tool is
+  // out, the first one is the current loan.
+  const next =
+    availability.state === 'on_loan'
+      ? tool.bookedPeriods[1]
+      : tool.bookedPeriods[0];
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {availability.state === 'on_loan' ? (
+        availability.isOverdue ? (
+          <Chip tone="due">Overdue since {formatDate(availability.until)}</Chip>
+        ) : (
+          <Chip tone="out">Out until {formatDate(availability.until)}</Chip>
+        )
+      ) : (
+        <Chip tone="in">In</Chip>
+      )}
+      {next ? (
+        <span className="text-xs">
+          Booked <Period start={next.start} end={next.end} />
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
-function ToolCard({
+function ToolRow({
   tool,
   isAdmin,
   onRequest,
@@ -181,72 +245,62 @@ function ToolCard({
   onRemove: () => void;
 }) {
   return (
-    <Card className="flex h-full flex-col p-5">
-      <div className="flex items-start gap-3">
-        <CategoryIcon category={tool.category} />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold text-stone-900">{tool.name}</h2>
-          <p className="text-xs text-stone-500">
-            {CATEGORY_LABELS[tool.category]} ·{' '}
-            {CONDITION_LABELS[tool.condition]}
-          </p>
+    <tr>
+      <td>
+        <div className="flex items-start gap-3">
+          <ToolIcon category={tool.category} name={tool.name} />
+          <div className="min-w-0">
+            <p className="text-ink font-medium">{tool.name}</p>
+            <p className="text-sm">
+              {CATEGORY_LABELS[tool.category]},{' '}
+              {CONDITION_LABELS[tool.condition].toLowerCase()}
+            </p>
+            {tool.description ? (
+              <p className="mt-1 line-clamp-2 max-w-[60ch] text-sm whitespace-pre-line">
+                {tool.description}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <AvailabilityBadge availability={tool.availability} />
-      </div>
-
-      {tool.description ? (
-        <p className="mt-3 line-clamp-3 text-sm whitespace-pre-line text-stone-600">
-          {tool.description}
-        </p>
-      ) : null}
-
-      {tool.bookedPeriods.length > 0 ? (
-        <p className="mt-3 text-xs text-stone-500">
-          Booked:{' '}
-          {tool.bookedPeriods
-            .map((period) => formatPeriod(period.start, period.end))
-            .join(', ')}
-        </p>
-      ) : null}
-
-      <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-        <p className="flex items-center gap-1.5 text-sm text-stone-700">
+      </td>
+      <td data-label="Lender" className="whitespace-nowrap">
+        <span className="text-ink inline-flex items-center gap-1.5">
           {tool.isMine ? 'You' : tool.owner.displayName}
           {tool.owner.isTrustedLender ? (
             <BadgeCheck
-              className="text-brand-600 size-4"
+              className="text-green size-4"
               aria-label="Trusted lender"
             />
           ) : null}
-        </p>
-        <div className="flex gap-2">
+        </span>
+      </td>
+      <td data-label="Status">
+        <StatusCell tool={tool} />
+      </td>
+      <td className="text-right max-md:text-left">
+        <div className="inline-flex flex-wrap justify-end gap-2">
           {isAdmin && !tool.isMine ? (
-            <Button size="sm" variant="danger" onClick={onRemove}>
+            <Button variant="quiet" onClick={onRemove}>
               Remove
             </Button>
           ) : null}
           {tool.isMine ? (
-            <Link
-              href="/listings"
-              className="inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium text-stone-700 ring-1 ring-stone-300 hover:bg-stone-50"
-            >
+            <Link href="/listings" className="btn btn-sm whitespace-nowrap">
               Manage
             </Link>
           ) : tool.myPendingRequest ? (
-            <Badge tone="blue">
+            <Chip>
               Requested{' '}
-              {formatPeriod(
-                tool.myPendingRequest.startDate,
-                tool.myPendingRequest.endDate,
-              )}
-            </Badge>
+              <Period
+                start={tool.myPendingRequest.startDate}
+                end={tool.myPendingRequest.endDate}
+              />
+            </Chip>
           ) : (
-            <Button size="sm" onClick={onRequest}>
-              Request
-            </Button>
+            <Button onClick={onRequest}>Request</Button>
           )}
         </div>
-      </div>
-    </Card>
+      </td>
+    </tr>
   );
 }

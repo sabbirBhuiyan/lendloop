@@ -1,139 +1,117 @@
 'use client';
 
-import type {
-  ActivityKind,
-  LoanStatus,
-  ToolCategory,
-} from '@convex/lib/domain';
-import { BadgeCheck, Bot } from 'lucide-react';
+import type { LoanStatus, ToolCategory } from '@convex/lib/domain';
+import { CATEGORY_LABELS } from '@convex/lib/domain';
+import { BadgeCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { CategoryIcon } from '@/components/category-icon';
-import { Badge, Card } from '@/components/ui/primitives';
+import { ToolIcon } from '@/components/category-icon';
+import { Chip, cx } from '@/components/ui/primitives';
+import { Period } from '@/features/shared/period';
 import {
   activityLabel,
-  formatPeriod,
-  STATUS_TONE,
+  loanChip,
   timeAgo,
+  type ActivityItem,
 } from '@/lib/format';
 
 type Phase = 'pending' | 'upcoming' | 'active' | 'overdue' | 'closed';
 
-const PHASE_LABEL: Partial<
-  Record<Phase, { text: string; tone: 'amber' | 'red' | 'green' | 'blue' }>
-> = {
-  upcoming: { text: 'Upcoming', tone: 'blue' },
-  active: { text: 'On loan', tone: 'amber' },
-  overdue: { text: 'Overdue', tone: 'red' },
-};
-
-const STATUS_LABEL: Record<LoanStatus, string> = {
-  requested: 'Pending',
-  approved: 'Approved',
-  declined: 'Declined',
-  cancelled: 'Withdrawn',
-  returned: 'Returned',
-};
-
-export type LoanCardData = {
+export type LoanRowData = {
   startDate: string;
   endDate: string;
   status: LoanStatus;
   phase: Phase;
   tool: { name: string; category: ToolCategory; isListed: boolean } | null;
-  activity: {
-    kind: ActivityKind;
-    recipient?: 'lender' | 'borrower';
-    channel?: string;
-    occurredAt: number;
-  }[];
+  activity: ActivityItem[];
 };
 
-export function LoanCard({
+/** The tool, its dates and the other party, as a table cell. */
+export function LoanToolCell({
   loan,
-  counterpart,
-  detail,
-  actions,
+  person,
+  children,
 }: {
-  loan: LoanCardData;
-  counterpart: { label: string; displayName: string; isTrustedLender: boolean };
-  detail?: ReactNode;
-  actions?: ReactNode;
+  loan: LoanRowData;
+  person: { label: string; displayName: string; isTrustedLender: boolean };
+  children?: ReactNode;
 }) {
-  const phase =
-    loan.status === 'approved' ? PHASE_LABEL[loan.phase] : undefined;
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start gap-3">
-        {loan.tool ? <CategoryIcon category={loan.tool.category} /> : null}
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-stone-900">
-            {loan.tool?.name ?? 'Deleted tool'}
-            {loan.tool && !loan.tool.isListed ? (
-              <span className="ml-2 text-xs font-normal text-stone-500">
-                (no longer listed)
-              </span>
-            ) : null}
-          </h3>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-stone-600">
-            <span>{formatPeriod(loan.startDate, loan.endDate)}</span>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1">
-              {counterpart.label} {counterpart.displayName}
-              {counterpart.isTrustedLender ? (
-                <BadgeCheck
-                  className="text-brand-600 size-4"
-                  aria-label="Trusted lender"
-                />
-              ) : null}
+    <div className="flex items-start gap-3">
+      {loan.tool ? (
+        <ToolIcon category={loan.tool.category} name={loan.tool.name} />
+      ) : null}
+      <div className="min-w-0">
+        <p className="text-ink font-medium">
+          {loan.tool?.name ?? 'Deleted tool'}
+          {loan.tool && !loan.tool.isListed ? (
+            <span className="text-muted ml-2 text-sm font-normal">
+              no longer listed
             </span>
-          </p>
-        </div>
-        <div className="flex gap-1.5">
-          {phase ? <Badge tone={phase.tone}>{phase.text}</Badge> : null}
-          <Badge tone={STATUS_TONE[loan.status]}>
-            {STATUS_LABEL[loan.status]}
-          </Badge>
-        </div>
+          ) : null}
+        </p>
+        <p className="text-sm">
+          {loan.tool ? `${CATEGORY_LABELS[loan.tool.category]}, ` : ''}
+          {person.label}{' '}
+          <span className="text-ink-2 inline-flex items-center gap-1">
+            {person.displayName}
+            {person.isTrustedLender ? (
+              <BadgeCheck
+                className="text-green size-3.5"
+                aria-label="Trusted lender"
+              />
+            ) : null}
+          </span>
+        </p>
+        {children}
       </div>
+    </div>
+  );
+}
 
-      {detail ? (
-        <div className="mt-3 text-sm text-stone-700">{detail}</div>
-      ) : null}
+export function LoanDates({ loan }: { loan: LoanRowData }) {
+  return (
+    <span className="text-ink text-sm">
+      <Period start={loan.startDate} end={loan.endDate} />
+    </span>
+  );
+}
 
-      {loan.activity.length > 0 ? (
-        <ul
-          className="mt-4 space-y-1.5 border-t border-stone-100 pt-3"
-          aria-label="Automation activity"
-        >
-          {loan.activity.map((item) => {
-            const label = activityLabel(item);
-            return (
-              <li
-                key={`${item.kind}-${item.occurredAt}`}
-                className="flex items-center gap-2 text-xs text-stone-600"
-              >
-                <Bot className="size-3.5 text-stone-400" aria-hidden />
-                <span
-                  className={label.tone === 'red' ? 'text-red-700' : undefined}
-                >
-                  {label.text}
-                </span>
-                <span className="text-stone-400">
-                  ·{' '}
-                  <time dateTime={new Date(item.occurredAt).toISOString()}>
-                    {timeAgo(item.occurredAt)}
-                  </time>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+export function LoanStatusChip({ loan }: { loan: LoanRowData }) {
+  const chip = loanChip(loan);
+  return <Chip tone={chip.tone}>{chip.label}</Chip>;
+}
 
-      {actions ? (
-        <div className="mt-4 flex flex-wrap justify-end gap-2">{actions}</div>
-      ) : null}
-    </Card>
+/** What the automations did for this loan, newest first. */
+export function ActivityList({ items }: { items: ActivityItem[] }) {
+  if (items.length === 0) {
+    return <span className="text-sm">Nothing yet</span>;
+  }
+  return (
+    <ul className="space-y-1" aria-label="Automation activity">
+      {items.map((item) => {
+        const label = activityLabel(item);
+        return (
+          <li
+            key={`${item.kind}-${item.occurredAt}`}
+            className="flex flex-wrap items-baseline gap-x-2 text-sm"
+          >
+            <span
+              className={cx(
+                label.isProblem ? 'text-error font-medium' : 'text-ink-2',
+              )}
+            >
+              {label.text}
+            </span>
+            <time
+              dateTime={new Date(item.occurredAt).toISOString()}
+              className="text-muted text-xs"
+            >
+              {timeAgo(item.occurredAt)}
+            </time>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

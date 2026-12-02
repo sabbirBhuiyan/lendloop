@@ -1,6 +1,5 @@
 import type {
   ButtonHTMLAttributes,
-  HTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
@@ -11,21 +10,18 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'quiet';
 
-const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    'bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:bg-brand-600/60',
-  secondary:
-    'bg-white text-stone-800 ring-1 ring-stone-300 shadow-sm hover:bg-stone-50 disabled:text-stone-400',
-  ghost: 'text-stone-700 hover:bg-stone-100 disabled:text-stone-400',
-  danger:
-    'bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50 disabled:text-red-300',
+const VARIANT: Record<ButtonVariant, string> = {
+  primary: 'btn-primary',
+  secondary: '',
+  quiet: 'btn-quiet',
 };
 
+/** A moulded key. `sm` is the app density (40px, 44px hit area). */
 export function Button({
-  variant = 'primary',
-  size = 'md',
+  variant = 'secondary',
+  size = 'sm',
   isPending = false,
   className,
   children,
@@ -33,7 +29,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
-  size?: 'sm' | 'md';
+  size?: 'md' | 'sm';
   isPending?: boolean;
 }) {
   return (
@@ -43,16 +39,16 @@ export function Button({
       disabled={disabled || isPending}
       aria-busy={isPending || undefined}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed',
-        size === 'sm' ? 'min-h-9 px-3 text-sm' : 'min-h-11 px-4 text-sm',
-        BUTTON_VARIANTS[variant],
+        'btn whitespace-nowrap',
+        size === 'sm' && 'btn-sm',
+        VARIANT[variant],
         className,
       )}
     >
       {isPending ? (
         <span
           aria-hidden
-          className="size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+          className="size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
         />
       ) : null}
       {children}
@@ -60,49 +56,25 @@ export function Button({
   );
 }
 
-type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
+export type ChipTone = 'neutral' | 'in' | 'out' | 'due' | 'ink';
 
-const TONES: Record<Tone, string> = {
-  neutral: 'bg-stone-100 text-stone-700 ring-stone-200',
-  green: 'bg-brand-50 text-brand-700 ring-brand-200',
-  amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-  red: 'bg-red-50 text-red-700 ring-red-200',
-  blue: 'bg-sky-50 text-sky-700 ring-sky-200',
-  violet: 'bg-violet-50 text-violet-700 ring-violet-200',
+const CHIP: Record<ChipTone, string> = {
+  neutral: '',
+  in: 'chip-in',
+  out: 'chip-out',
+  due: 'chip-due',
+  ink: 'chip-ink',
 };
 
-export function Badge({
+/** A state chip: green is in, an outline is out, tangerine needs a hand. */
+export function Chip({
   tone = 'neutral',
   children,
-  className,
 }: {
-  tone?: Tone;
+  tone?: ChipTone;
   children: ReactNode;
-  className?: string;
 }) {
-  return (
-    <span
-      className={cx(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset',
-        TONES[tone],
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      {...props}
-      className={cx(
-        'rounded-2xl bg-white shadow-sm ring-1 ring-stone-200/80',
-        className,
-      )}
-    />
-  );
+  return <span className={cx('chip', CHIP[tone])}>{children}</span>;
 }
 
 export function PageHeader({
@@ -115,13 +87,11 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
-          {title}
-        </h1>
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      <div className="min-w-0">
+        <h1 className="text-3xl">{title}</h1>
         {description ? (
-          <p className="mt-1 text-sm text-stone-600">{description}</p>
+          <p className="mt-2 max-w-[60ch]">{description}</p>
         ) : null}
       </div>
       {action}
@@ -129,44 +99,45 @@ export function PageHeader({
   );
 }
 
+/** What belongs here, and the one action that fills it. */
 export function EmptyState({
-  icon,
   title,
   children,
+  action,
 }: {
-  icon: ReactNode;
   title: string;
   children?: ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-stone-300 bg-white/60 px-6 py-12 text-center">
-      <div className="mb-3 text-stone-400" aria-hidden>
-        {icon}
-      </div>
-      <h2 className="font-medium text-stone-800">{title}</h2>
+    <div className="sheet px-6 py-12 text-center">
+      <h2 className="text-title">{title}</h2>
       {children ? (
-        <div className="mt-1 max-w-sm text-sm text-stone-600">{children}</div>
+        <p className="mx-auto mt-2 max-w-[48ch]">{children}</p>
       ) : null}
+      {action ? <div className="mt-6 flex justify-center">{action}</div> : null}
     </div>
   );
 }
 
-export function SkeletonList({ rows = 3 }: { rows?: number }) {
+/** Loading, in the shape of a ruled sheet. */
+export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-3" role="status" aria-label="Loading">
-      {Array.from({ length: rows }, (_, index) => (
-        <div
-          key={index}
-          className="h-24 animate-pulse rounded-2xl bg-stone-200/60"
-        />
-      ))}
+    <div className="sheet p-4" role="status" aria-label="Loading">
+      <div className="bg-paper-3 mb-4 h-5 w-40 animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none" />
+      <div className="space-y-3">
+        {Array.from({ length: rows }, (_, index) => (
+          <div
+            key={index}
+            className="bg-paper-3 h-12 animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none"
+          />
+        ))}
+      </div>
     </div>
   );
 }
 
-const FIELD_CLASSES =
-  'block w-full rounded-lg border-0 bg-white px-3 py-2.5 text-sm text-stone-900 ring-1 ring-stone-300 ring-inset placeholder:text-stone-400 focus:ring-2 focus:ring-brand-600 focus:outline-none';
-
+/** A field with its label inside the box, and an optional hint. */
 export function Field({
   label,
   htmlFor,
@@ -180,15 +151,12 @@ export function Field({
 }) {
   return (
     <div>
-      <label
-        htmlFor={htmlFor}
-        className="mb-1.5 block text-sm font-medium text-stone-800"
-      >
-        {label}
-      </label>
-      {children}
+      <div className="field">
+        <label htmlFor={htmlFor}>{label}</label>
+        {children}
+      </div>
       {hint ? (
-        <p id={`${htmlFor}-hint`} className="mt-1 text-xs text-stone-500">
+        <p id={`${htmlFor}-hint`} className="field-hint">
           {hint}
         </p>
       ) : null}
@@ -197,20 +165,15 @@ export function Field({
 }
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cx(FIELD_CLASSES, props.className)} />;
+  return <input {...props} className={cx('field-control', props.className)} />;
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select {...props} className={cx(FIELD_CLASSES, 'pr-8', props.className)} />
-  );
+  return <select {...props} className={cx('field-control', props.className)} />;
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
-    <textarea
-      {...props}
-      className={cx(FIELD_CLASSES, 'min-h-24', props.className)}
-    />
+    <textarea {...props} className={cx('field-control', props.className)} />
   );
 }

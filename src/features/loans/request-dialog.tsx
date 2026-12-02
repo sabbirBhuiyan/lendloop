@@ -8,7 +8,9 @@ import { useState, type FormEvent } from 'react';
 
 import { Dialog } from '@/components/ui/dialog';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
-import { formatPeriod, localToday } from '@/lib/format';
+import { FormError } from '@/features/shared/form-error';
+import { Period } from '@/features/shared/period';
+import { localToday } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 type RequestableTool = {
@@ -29,10 +31,10 @@ export function RequestDialog({
     <Dialog
       isOpen={tool !== null}
       onClose={onClose}
-      title={tool ? `Borrow “${tool.name}”` : 'Borrow'}
+      title={tool ? `Borrow the ${tool.name}` : 'Borrow'}
       description={
         tool
-          ? `${tool.owner.displayName} will be notified and can approve or decline.`
+          ? `${tool.owner.displayName} gets an email and can approve or decline.`
           : undefined
       }
     >
@@ -51,7 +53,7 @@ function RequestForm({
   onDone: () => void;
 }) {
   const request = useMutation(api.loans.request);
-  const { perform, isBusy } = usePerform();
+  const { perform, isBusy, error } = usePerform({ inline: true });
   const today = localToday();
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
@@ -59,28 +61,28 @@ function RequestForm({
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const result = await perform(
-      'request',
-      () =>
-        request({
-          toolId: tool._id,
-          startDate,
-          endDate,
-          note: note.trim() || undefined,
-        }),
-      'Request sent. We’ll let you know when they respond.',
+    const result = await perform('request', () =>
+      request({
+        toolId: tool._id,
+        startDate,
+        endDate,
+        note: note.trim() || undefined,
+      }),
     );
     if (result.ok) onDone();
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <div className="grid grid-cols-2 gap-3">
         <Field label="From" htmlFor="start-date">
           <Input
             id="start-date"
+            name="startDate"
+            autoFocus
             type="date"
             required
+            aria-required
             min={today}
             value={startDate}
             onChange={(event) => {
@@ -89,11 +91,13 @@ function RequestForm({
             }}
           />
         </Field>
-        <Field label="Until (inclusive)" htmlFor="end-date">
+        <Field label="Until, inclusive" htmlFor="end-date">
           <Input
             id="end-date"
+            name="endDate"
             type="date"
             required
+            aria-required
             min={startDate}
             value={endDate}
             onChange={(event) => setEndDate(event.target.value)}
@@ -101,32 +105,37 @@ function RequestForm({
         </Field>
       </div>
       {tool.bookedPeriods.length > 0 ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+        <p className="bg-paper-3 rounded-[var(--radius-pill)] px-3 py-2 text-sm">
           Already booked:{' '}
-          {tool.bookedPeriods
-            .map((period) => formatPeriod(period.start, period.end))
-            .join(', ')}
+          {tool.bookedPeriods.map((period, index) => (
+            <span key={period.start} className="text-ink">
+              {index > 0 ? ', ' : ''}
+              <Period start={period.start} end={period.end} />
+            </span>
+          ))}
         </p>
       ) : null}
       <Field
         label="Note for the owner (optional)"
         htmlFor="request-note"
-        hint={`Up to ${LIMITS.requestNoteMax} characters. Only the owner sees this.`}
+        hint={`Up to ${LIMITS.requestNoteMax} characters. Only the owner sees it.`}
       >
         <Textarea
           id="request-note"
+          name="note"
           maxLength={LIMITS.requestNoteMax}
           aria-describedby="request-note-hint"
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          placeholder="What’s it for? When can you pick it up?"
+          placeholder="What it’s for, when you can collect"
         />
       </Field>
-      <div className="flex justify-end gap-2 pt-2">
-        <Button variant="ghost" onClick={onDone}>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2">
+        <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" isPending={isBusy}>
+        <Button type="submit" variant="primary" isPending={isBusy}>
           Send request
         </Button>
       </div>

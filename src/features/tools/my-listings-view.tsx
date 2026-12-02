@@ -4,21 +4,21 @@ import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
 import { CATEGORY_LABELS, CONDITION_LABELS } from '@convex/lib/domain';
 import { useMutation, useQuery } from 'convex/react';
-import { PackageOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
-import { CategoryIcon } from '@/components/category-icon';
+import { ToolIcon } from '@/components/category-icon';
 import { Dialog } from '@/components/ui/dialog';
 import {
-  Badge,
   Button,
-  Card,
+  Chip,
   EmptyState,
   PageHeader,
-  SkeletonList,
+  SkeletonRows,
 } from '@/components/ui/primitives';
+import { FormError } from '@/features/shared/form-error';
 import { formatDate } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
@@ -42,84 +42,111 @@ export function MyListingsView() {
     if (searchParams.has('new')) router.replace(pathname, { scroll: false });
   };
 
+  const listButton = (
+    <Button variant="primary" onClick={() => setDraft(EMPTY_TOOL)}>
+      <Plus className="size-4" aria-hidden /> List a tool
+    </Button>
+  );
+
   return (
     <>
       <PageHeader
         title="My listings"
-        description="Tools you’re lending. Edit details or take a listing down at any time."
-        action={
-          <Button onClick={() => setDraft(EMPTY_TOOL)}>
-            <Plus className="size-4" aria-hidden /> List a tool
-          </Button>
-        }
+        description="The tools you lend. Edit the details or take a listing down at any time."
+        action={listButton}
       />
 
       {tools === undefined ? (
-        <SkeletonList />
+        <SkeletonRows />
       ) : tools.length === 0 ? (
         <EmptyState
-          icon={<PackageOpen className="size-8" />}
           title="You haven’t listed anything yet"
+          action={
+            <Button onClick={() => setDraft(EMPTY_TOOL)}>
+              List your first tool
+            </Button>
+          }
         >
-          That ladder in the garage could make someone’s weekend.
+          The ladder in the garage could save a neighbour a trip to the shop.
         </EmptyState>
       ) : (
-        <ul className="space-y-3">
-          {tools.map((tool) => (
-            <li key={tool._id}>
-              <Card className="flex flex-wrap items-center gap-4 p-5">
-                <CategoryIcon category={tool.category} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold text-stone-900">{tool.name}</h2>
-                  <p className="text-xs text-stone-500">
-                    {CATEGORY_LABELS[tool.category]} ·{' '}
-                    {CONDITION_LABELS[tool.condition]}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {tool.availability.state === 'on_loan' ? (
-                    <Badge tone={tool.availability.isOverdue ? 'red' : 'amber'}>
-                      {tool.availability.isOverdue
-                        ? 'Overdue since'
-                        : 'On loan until'}{' '}
-                      {formatDate(tool.availability.until)}
-                    </Badge>
-                  ) : (
-                    <Badge tone="green">Available</Badge>
-                  )}
-                  {tool.pendingRequestCount > 0 ? (
-                    <Link href="/incoming">
-                      <Badge tone="blue">
-                        {tool.pendingRequestCount} pending request
-                        {tool.pendingRequestCount === 1 ? '' : 's'}
-                      </Badge>
-                    </Link>
-                  ) : null}
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setDraft(tool)}
-                    aria-label={`Edit ${tool.name}`}
-                  >
-                    <Pencil className="size-4" aria-hidden /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      setDeleting({ _id: tool._id, name: tool.name })
-                    }
-                    aria-label={`Delete ${tool.name}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden /> Delete
-                  </Button>
-                </div>
-              </Card>
-            </li>
-          ))}
-        </ul>
+        <div className="sheet overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">My listings</caption>
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">Status</th>
+                <th scope="col">Requests</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tools.map((tool) => (
+                <tr key={tool._id}>
+                  <td>
+                    <div className="flex items-start gap-3">
+                      <ToolIcon category={tool.category} name={tool.name} />
+                      <div className="min-w-0">
+                        <p className="text-ink font-medium">{tool.name}</p>
+                        <p className="text-sm">
+                          {CATEGORY_LABELS[tool.category]},{' '}
+                          {CONDITION_LABELS[tool.condition].toLowerCase()}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="Status">
+                    {tool.availability.state === 'on_loan' ? (
+                      tool.availability.isOverdue ? (
+                        <Chip tone="due">
+                          Overdue since {formatDate(tool.availability.until)}
+                        </Chip>
+                      ) : (
+                        <Chip tone="out">
+                          Out until {formatDate(tool.availability.until)}
+                        </Chip>
+                      )
+                    ) : (
+                      <Chip tone="in">In</Chip>
+                    )}
+                  </td>
+                  <td data-label="Requests">
+                    {tool.pendingRequestCount > 0 ? (
+                      <Link href="/incoming" className="link">
+                        {tool.pendingRequestCount} waiting
+                      </Link>
+                    ) : (
+                      <span className="text-sm">None waiting</span>
+                    )}
+                  </td>
+                  <td className="text-right max-md:text-left">
+                    <div className="inline-flex gap-1">
+                      <Button
+                        variant="quiet"
+                        onClick={() => setDraft(tool)}
+                        aria-label={`Edit ${tool.name}`}
+                      >
+                        <Pencil className="size-4" aria-hidden /> Edit
+                      </Button>
+                      <Button
+                        variant="quiet"
+                        onClick={() =>
+                          setDeleting({ _id: tool._id, name: tool.name })
+                        }
+                        aria-label={`Delete ${tool.name}`}
+                      >
+                        <Trash2 className="size-4" aria-hidden /> Delete
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <ToolFormDialog draft={draft} onClose={closeForm} />
@@ -136,29 +163,32 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const remove = useMutation(api.tools.remove);
-  const { perform, isBusy } = usePerform();
+  const { perform, isBusy, error, clearError } = usePerform({ inline: true });
+  const close = () => {
+    clearError();
+    onClose();
+  };
   return (
     <Dialog
       isOpen={tool !== null}
-      onClose={onClose}
-      title={tool ? `Delete “${tool.name}”?` : 'Delete listing'}
-      description="Pending requests for it will be declined and the borrowers notified. Past loans stay in everyone’s history."
+      onClose={close}
+      title={tool ? `Delete the ${tool.name}?` : 'Delete listing'}
+      description="Pending requests for it are declined and the borrowers emailed. Past loans stay in everyone’s history."
     >
+      <FormError message={error} />
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="quiet" onClick={close} autoFocus>
           Keep it
         </Button>
         <Button
-          variant="danger"
+          variant="primary"
           isPending={isBusy}
           onClick={async () => {
             if (!tool) return;
-            const result = await perform(
-              'delete',
-              () => remove({ toolId: tool._id }),
-              'Listing deleted.',
+            const result = await perform('delete', () =>
+              remove({ toolId: tool._id }),
             );
-            if (result.ok) onClose();
+            if (result.ok) close();
           }}
         >
           Delete listing

@@ -1,41 +1,307 @@
 @import 'tailwindcss';
+@import './tokens.css';
+@import './base.css' layer(base);
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-
-  /* Brand: a calm, trustworthy green. */
-  --color-brand-50: oklch(0.97 0.02 165);
-  --color-brand-100: oklch(0.94 0.045 165);
-  --color-brand-200: oklch(0.88 0.08 165);
-  --color-brand-500: oklch(0.62 0.13 165);
-  --color-brand-600: oklch(0.53 0.12 165);
-  --color-brand-700: oklch(0.45 0.1 165);
-  --color-brand-900: oklch(0.3 0.06 165);
+/* Tailwind 4 ships its own `container` utility (no centring, no gutter),
+   which would outrank the base layer's. Replace it with the page's own. */
+@utility container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
 
-:root {
-  color-scheme: light;
-}
-
-body {
-  @apply bg-stone-50 text-stone-900;
-}
-
-/* Visible, consistent keyboard focus everywhere. */
-:focus-visible {
-  @apply outline-brand-600 outline-2 outline-offset-2;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+@layer base {
+  body {
+    color: var(--color-muted);
+  }
+  h1,
+  h2,
+  h3 {
+    color: var(--color-ink);
+  }
+  .num {
+    font-family: var(--font-outlier);
+  }
+  dialog::backdrop {
+    background: color-mix(in oklab, var(--color-ink) 42%, transparent);
   }
 }
 
-dialog::backdrop {
-  @apply bg-stone-900/40 backdrop-blur-[2px];
+@layer components {
+  /* Moulded keys: one tangerine primary, white secondaries, a quiet text key. */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 48px;
+    padding: 0 var(--space-lg);
+    border: var(--rule-hair) solid var(--color-rule);
+    border-radius: var(--radius-pill);
+    background: var(--color-paper-2);
+    color: var(--color-ink);
+    font: 500 var(--text-md) / 1 var(--font-body);
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow:
+      inset 0 1px 0 var(--color-sheet),
+      0 1px 1px var(--color-rule);
+    transition:
+      background-color var(--dur-micro) var(--ease-out),
+      border-color var(--dur-micro) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .btn:hover {
+      border-color: var(--color-muted);
+    }
+    .btn-primary:hover {
+      background: color-mix(
+        in oklab,
+        var(--color-accent) 88%,
+        var(--color-ink)
+      );
+    }
+    .btn-quiet:hover {
+      background: var(--color-paper-3);
+    }
+  }
+  .btn:active {
+    transform: translateY(1px);
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn[aria-busy='true'] {
+    cursor: progress;
+  }
+  .btn-primary {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    border-color: color-mix(
+      in oklab,
+      var(--color-accent) 78%,
+      var(--color-ink)
+    );
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--color-sheet) 32%, transparent),
+      inset 0 -1px 0 color-mix(in oklab, var(--color-ink) 10%, transparent);
+  }
+  .btn-quiet {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  /* App density: 40px tall with a 44px hit area. */
+  .btn-sm {
+    min-height: 40px;
+    padding: 0 var(--space-md);
+    font-size: var(--text-sm);
+  }
+  .btn-sm::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
+
+  /* State chips: green is what is in, an outline is out, tangerine needs a hand. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-3xs) var(--space-xs);
+    border-radius: var(--radius-pill);
+    background: var(--color-paper-3);
+    color: var(--color-ink-2);
+    font: 500 var(--text-sm) / 1.5 var(--font-body);
+    white-space: nowrap;
+  }
+  .chip-in {
+    background: var(--color-green-soft);
+    color: var(--color-green);
+  }
+  .chip-out {
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule);
+    color: var(--color-muted);
+  }
+  .chip-due {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  .chip-ink {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  /* A field holds its label inside the box, the value beneath. */
+  .field {
+    position: relative;
+    display: block;
+  }
+  .field > label {
+    position: absolute;
+    left: var(--space-md);
+    top: var(--space-xs);
+    z-index: 1;
+    font: 500 var(--text-xs) / 1.2 var(--font-body);
+    color: var(--color-muted);
+    pointer-events: none;
+  }
+  .field-control {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    padding: var(--space-lg) var(--space-md) var(--space-2xs);
+    border: var(--rule-hair) solid var(--color-muted);
+    border-radius: var(--radius-pill);
+    background: var(--color-paper-2);
+    color: var(--color-ink);
+    font: 400 var(--text-md) / 1.4 var(--font-body);
+    outline: 2px solid transparent;
+    outline-offset: -3px;
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
+  .field-control::placeholder {
+    color: color-mix(in oklab, var(--color-muted) 70%, transparent);
+  }
+  .field-control:focus-visible {
+    outline-color: var(--color-focus);
+  }
+  .field-control[aria-invalid='true'] {
+    border-color: var(--color-error);
+  }
+  .field-control:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  textarea.field-control {
+    min-height: 112px;
+    resize: vertical;
+  }
+  select.field-control {
+    appearance: none;
+    padding-right: var(--space-2xl);
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--color-ink) 50%),
+      linear-gradient(135deg, var(--color-ink) 50%, transparent 50%);
+    background-position:
+      calc(100% - 22px) 60%,
+      calc(100% - 17px) 60%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+  .field-hint {
+    margin-top: var(--space-2xs);
+    min-height: 1lh;
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+  }
+
+  /* The notebook card: an ink ring, a lift, an ink head. */
+  .entry {
+    overflow: hidden;
+    border-radius: var(--radius-entry);
+    background: var(--color-paper-2);
+    box-shadow:
+      0 0 0 var(--rule-hair) var(--color-ink),
+      var(--shadow-lift);
+  }
+  .entry-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .notebook {
+    background:
+      linear-gradient(var(--color-grid) 1px, transparent 1px) 0 0 / 8px 8px,
+      linear-gradient(90deg, var(--color-grid) 1px, transparent 1px) 0 0 / 8px
+        8px,
+      var(--color-paper-2);
+  }
+
+  /* The white sheet: a ruled table under a 1px ink rule. */
+  .sheet {
+    border-radius: var(--radius-card);
+    background: var(--color-paper-2);
+    box-shadow: 0 0 0 var(--rule-hair) var(--color-rule);
+  }
+  .ruled-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .ruled-table thead th {
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-ink);
+    font: 500 var(--text-sm) / 1.3 var(--font-body);
+    color: var(--color-muted);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .ruled-table tbody td {
+    padding: var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+    vertical-align: top;
+  }
+  .ruled-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  /* Under 48rem each row restacks as a labelled block. */
+  @media (max-width: 48rem) {
+    .ruled-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .ruled-table,
+    .ruled-table tbody,
+    .ruled-table tr,
+    .ruled-table td {
+      display: block;
+    }
+    .ruled-table tbody tr {
+      padding: var(--space-sm) 0;
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+    .ruled-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+    .ruled-table tbody td {
+      padding: var(--space-2xs) var(--space-md);
+      border-bottom: 0;
+    }
+    .ruled-table td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: var(--text-xs);
+      color: var(--color-muted);
+    }
+  }
+
+  .link {
+    color: var(--color-ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    transition: text-decoration-color var(--dur-micro) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .link:hover {
+      text-decoration-color: var(--color-accent);
+    }
+  }
 }

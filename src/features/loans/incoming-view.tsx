@@ -2,17 +2,26 @@
 
 import { api } from '@convex/_generated/api';
 import { useMutation, useQuery } from 'convex/react';
-import { Check, Inbox, PackageCheck, X } from 'lucide-react';
+import type { FunctionReturnType } from 'convex/server';
+import { Check, PackageCheck, X } from 'lucide-react';
+import Link from 'next/link';
 
 import {
   Button,
   EmptyState,
   PageHeader,
-  SkeletonList,
+  SkeletonRows,
 } from '@/components/ui/primitives';
 import { usePerform } from '@/lib/use-perform';
 
-import { LoanCard } from './loan-card';
+import {
+  ActivityList,
+  LoanDates,
+  LoanStatusChip,
+  LoanToolCell,
+} from './loan-card';
+
+type IncomingLoan = FunctionReturnType<typeof api.loans.listIncoming>[number];
 
 export function IncomingView() {
   const loans = useQuery(api.loans.listIncoming);
@@ -28,134 +37,153 @@ export function IncomingView() {
     <>
       <PageHeader
         title="Incoming requests"
-        description="Requests to borrow your tools. Approving one automatically declines overlapping requests."
+        description="Requests to borrow your tools. Approving one declines any overlapping request for you."
       />
       {loans === undefined ? (
-        <SkeletonList />
+        <SkeletonRows />
       ) : loans.length === 0 ? (
-        <EmptyState icon={<Inbox className="size-8" />} title="No requests yet">
-          When a neighbour asks to borrow one of your tools, it shows up here
-          and we email you.
+        <EmptyState
+          title="No requests yet"
+          action={
+            <Link href="/listings" className="btn btn-sm whitespace-nowrap">
+              Your listings
+            </Link>
+          }
+        >
+          When a neighbour asks to borrow one of your tools, it appears here and
+          we email you.
         </EmptyState>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-12">
           {pending.length > 0 ? (
             <section aria-labelledby="awaiting-heading">
-              <h2
-                id="awaiting-heading"
-                className="mb-3 text-sm font-semibold tracking-wide text-stone-500 uppercase"
-              >
-                Awaiting your decision ({pending.length})
+              <h2 id="awaiting-heading" className="text-title mb-4">
+                Waiting for your answer{' '}
+                <span className="num text-muted text-lg">{pending.length}</span>
               </h2>
-              <ul className="space-y-3">
-                {pending.map((loan) => (
-                  <li key={loan._id}>
-                    <LoanCard
-                      loan={loan}
-                      counterpart={{ label: 'by', ...loan.borrower }}
-                      detail={
-                        loan.note ? (
-                          <blockquote className="rounded-lg bg-stone-50 px-3 py-2 whitespace-pre-line text-stone-700 ring-1 ring-stone-200">
-                            “{loan.note}”
-                          </blockquote>
-                        ) : null
+              <LoanTable
+                loans={pending}
+                caption="Requests waiting for your answer"
+                renderAction={(loan) => (
+                  <div className="inline-flex gap-2">
+                    <Button
+                      variant="quiet"
+                      disabled={isBusy}
+                      isPending={isPending(`decline-${loan._id}`)}
+                      onClick={() =>
+                        perform(`decline-${loan._id}`, () =>
+                          decline({ loanId: loan._id }),
+                        )
                       }
-                      actions={
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={isBusy}
-                            isPending={isPending(`decline-${loan._id}`)}
-                            onClick={() =>
-                              perform(
-                                `decline-${loan._id}`,
-                                () => decline({ loanId: loan._id }),
-                                'Request declined.',
-                              )
-                            }
-                          >
-                            <X className="size-4" aria-hidden /> Decline
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={isBusy}
-                            isPending={isPending(`approve-${loan._id}`)}
-                            onClick={() =>
-                              perform(
-                                `approve-${loan._id}`,
-                                () => approve({ loanId: loan._id }),
-                                'Approved! The borrower has been notified.',
-                              )
-                            }
-                          >
-                            <Check className="size-4" aria-hidden /> Approve
-                          </Button>
-                        </>
+                    >
+                      <X className="size-4" aria-hidden /> Decline
+                    </Button>
+                    <Button
+                      disabled={isBusy}
+                      isPending={isPending(`approve-${loan._id}`)}
+                      onClick={() =>
+                        perform(`approve-${loan._id}`, () =>
+                          approve({ loanId: loan._id }),
+                        )
                       }
-                    />
-                  </li>
-                ))}
-              </ul>
+                    >
+                      <Check className="size-4" aria-hidden /> Approve
+                    </Button>
+                  </div>
+                )}
+              />
             </section>
           ) : null}
 
           {others.length > 0 ? (
             <section aria-labelledby="history-heading">
-              <h2
-                id="history-heading"
-                className="mb-3 text-sm font-semibold tracking-wide text-stone-500 uppercase"
-              >
-                Loans & history
+              <h2 id="history-heading" className="text-title mb-4">
+                Loans and history
               </h2>
-              <ul className="space-y-3">
-                {others.map((loan) => (
-                  <li key={loan._id}>
-                    <LoanCard
-                      loan={loan}
-                      counterpart={{ label: 'by', ...loan.borrower }}
-                      actions={
-                        loan.status === 'approved' &&
-                        loan.phase !== 'upcoming' ? (
-                          <Button
-                            size="sm"
-                            isPending={isPending(`return-${loan._id}`)}
-                            onClick={() =>
-                              perform(
-                                `return-${loan._id}`,
-                                () => markReturned({ loanId: loan._id }),
-                                'Marked as returned. Thanks for lending!',
-                              )
-                            }
-                          >
-                            <PackageCheck className="size-4" aria-hidden /> Mark
-                            returned
-                          </Button>
-                        ) : loan.status === 'approved' ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            isPending={isPending(`return-${loan._id}`)}
-                            onClick={() =>
-                              perform(
-                                `return-${loan._id}`,
-                                () => markReturned({ loanId: loan._id }),
-                                'Loan closed.',
-                              )
-                            }
-                          >
-                            Close early
-                          </Button>
-                        ) : null
+              <LoanTable
+                loans={others}
+                caption="Loans and history"
+                renderAction={(loan) =>
+                  loan.status === 'approved' ? (
+                    <Button
+                      isPending={isPending(`return-${loan._id}`)}
+                      onClick={() =>
+                        perform(`return-${loan._id}`, () =>
+                          markReturned({ loanId: loan._id }),
+                        )
                       }
-                    />
-                  </li>
-                ))}
-              </ul>
+                    >
+                      <PackageCheck className="size-4" aria-hidden />
+                      {loan.phase === 'upcoming'
+                        ? 'Close early'
+                        : 'Mark returned'}
+                    </Button>
+                  ) : null
+                }
+              />
             </section>
           ) : null}
         </div>
       )}
     </>
+  );
+}
+
+function LoanTable({
+  loans,
+  caption,
+  renderAction,
+}: {
+  loans: IncomingLoan[];
+  caption: string;
+  renderAction: (loan: IncomingLoan) => React.ReactNode;
+}) {
+  return (
+    <div className="sheet overflow-x-clip">
+      <table className="ruled-table">
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Tool</th>
+            <th scope="col">Dates</th>
+            <th scope="col">Status</th>
+            <th scope="col">Updates</th>
+            <th scope="col">
+              <span className="visually-hidden">Action</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {loans.map((loan) => (
+            <tr key={loan._id}>
+              <td>
+                <LoanToolCell
+                  loan={loan}
+                  person={{ label: 'by', ...loan.borrower }}
+                >
+                  {loan.note ? (
+                    <blockquote className="text-ink-2 border-rule mt-2 max-w-[52ch] border-l-2 pl-3 text-sm whitespace-pre-line">
+                      {loan.note}
+                    </blockquote>
+                  ) : null}
+                </LoanToolCell>
+              </td>
+              <td data-label="Dates">
+                <LoanDates loan={loan} />
+              </td>
+              <td data-label="Status">
+                <LoanStatusChip loan={loan} />
+              </td>
+              <td data-label="Updates">
+                <ActivityList items={loan.activity} />
+              </td>
+              <td className="text-right max-md:text-left">
+                {renderAction(loan)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

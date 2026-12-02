@@ -14,36 +14,42 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
- * Run a mutation with pending state, duplicate-submit protection and
- * consistent success/error toasts. Server errors carry a stable code and a
- * user-safe message (see convex/lib/errors.ts).
+ * Run a mutation with pending state and duplicate-submit protection.
+ *
+ * Success needs no message: Convex queries are live, so the result itself
+ * appears on screen (the row moves, the chip changes). Failures carry a
+ * stable code and a user-safe message (convex/lib/errors.ts): shown inline
+ * when `inline` is set (forms), otherwise as a toast (row actions).
  */
-export function usePerform() {
+export function usePerform({ inline = false }: { inline?: boolean } = {}) {
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const perform = useCallback(
     async <T>(
       key: string,
       run: () => Promise<T>,
-      successMessage?: string,
     ): Promise<{ ok: true; value: T } | { ok: false }> => {
       setPendingKey(key);
+      setError(null);
       try {
-        const value = await run();
-        if (successMessage) toast.success(successMessage);
-        return { ok: true, value };
-      } catch (error: unknown) {
-        toast.error(errorMessage(error));
+        return { ok: true, value: await run() };
+      } catch (caught: unknown) {
+        const message = errorMessage(caught);
+        if (inline) setError(message);
+        else toast.error(message);
         return { ok: false };
       } finally {
         setPendingKey(null);
       }
     },
-    [],
+    [inline],
   );
 
   return {
     perform,
+    error,
+    clearError: () => setError(null),
     isPending: (key: string) => pendingKey === key,
     isBusy: pendingKey !== null,
   };

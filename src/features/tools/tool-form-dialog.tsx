@@ -22,6 +22,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui/primitives';
+import { FormError } from '@/features/shared/form-error';
 import { usePerform } from '@/lib/use-perform';
 
 export type ToolDraft = {
@@ -55,7 +56,7 @@ export function ToolFormDialog({
       description={
         isEditing
           ? undefined
-          : 'Neighbours see the name, category, condition and description. Your email stays private.'
+          : 'Neighbours see the name, category, condition and description, and your first name. Your email stays private.'
       }
     >
       {draft ? (
@@ -74,7 +75,7 @@ function ToolForm({
 }) {
   const create = useMutation(api.tools.create);
   const update = useMutation(api.tools.update);
-  const { perform, isBusy } = usePerform();
+  const { perform, isBusy, error } = usePerform({ inline: true });
   const [form, setForm] = useState(initial);
 
   const set = <K extends keyof ToolDraft>(key: K, value: ToolDraft[K]) =>
@@ -90,12 +91,8 @@ function ToolForm({
     };
     const toolId = form._id;
     const result = toolId
-      ? await perform(
-          'save',
-          () => update({ toolId, ...fields }),
-          'Listing updated.',
-        )
-      : await perform('save', () => create(fields), 'Your tool is listed!');
+      ? await perform('save', () => update({ toolId, ...fields }))
+      : await perform('save', () => create(fields));
     if (result.ok) onDone();
   };
 
@@ -104,19 +101,23 @@ function ToolForm({
       <Field label="Name" htmlFor="tool-name">
         <Input
           id="tool-name"
+          name="name"
           required
+          aria-required
           autoFocus
+          autoComplete="off"
           minLength={LIMITS.toolNameMin}
           maxLength={LIMITS.toolNameMax}
           value={form.name}
           onChange={(event) => set('name', event.target.value)}
-          placeholder="e.g. Cordless drill (18V)"
+          placeholder="Cordless drill (18V)"
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Category" htmlFor="tool-category">
           <Select
             id="tool-category"
+            name="category"
             value={form.category}
             onChange={(event) =>
               set(
@@ -136,6 +137,7 @@ function ToolForm({
         <Field label="Condition" htmlFor="tool-condition">
           <Select
             id="tool-condition"
+            name="condition"
             value={form.condition}
             onChange={(event) =>
               set(
@@ -156,21 +158,23 @@ function ToolForm({
       <Field
         label="Short description"
         htmlFor="tool-description"
-        hint={`${form.description.length}/${LIMITS.descriptionMax}. Accessories, quirks, pickup notes.`}
+        hint={`${form.description.length} of ${LIMITS.descriptionMax}. Accessories, quirks, collection notes.`}
       >
         <Textarea
           id="tool-description"
+          name="description"
           maxLength={LIMITS.descriptionMax}
           aria-describedby="tool-description-hint"
           value={form.description}
           onChange={(event) => set('description', event.target.value)}
         />
       </Field>
-      <div className="flex justify-end gap-2 pt-2">
-        <Button variant="ghost" onClick={onDone}>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2">
+        <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" isPending={isBusy}>
+        <Button type="submit" variant="primary" isPending={isBusy}>
           {form._id ? 'Save changes' : 'List tool'}
         </Button>
       </div>

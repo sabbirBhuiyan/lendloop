@@ -2,30 +2,22 @@
 
 import { api } from '@convex/_generated/api';
 import { useMutation, useQuery } from 'convex/react';
-import {
-  Activity,
-  AlertTriangle,
-  BadgeCheck,
-  CheckCircle2,
-  RotateCw,
-  ShieldAlert,
-} from 'lucide-react';
+import { BadgeCheck, RotateCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
-  Badge,
   Button,
-  Card,
+  Chip,
   EmptyState,
   PageHeader,
-  SkeletonList,
+  SkeletonRows,
 } from '@/components/ui/primitives';
 import {
-  activityLabel,
-  formatPeriod,
-  STATUS_TONE,
-  timeAgo,
-} from '@/lib/format';
+  ActivityList,
+  LoanDates,
+  LoanStatusChip,
+} from '@/features/loans/loan-card';
+import { timeAgo } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 /**
@@ -34,13 +26,10 @@ import { usePerform } from '@/lib/use-perform';
  */
 export function AdminView() {
   const me = useQuery(api.users.me);
-  if (me === undefined) return <SkeletonList />;
+  if (me === undefined) return <SkeletonRows />;
   if (me?.role !== 'admin') {
     return (
-      <EmptyState
-        icon={<ShieldAlert className="size-8" />}
-        title="Administrators only"
-      >
+      <EmptyState title="Administrators only">
         You don’t have access to this page.
       </EmptyState>
     );
@@ -49,9 +38,9 @@ export function AdminView() {
     <>
       <PageHeader
         title="Admin"
-        description="Moderation, trusted lenders, all loans and automation health."
+        description="Moderation, trusted lenders, every loan, and the health of the n8n automations."
       />
-      <div className="space-y-10">
+      <div className="space-y-14">
         <AutomationHealth />
         <AllLoans />
         <Users />
@@ -61,11 +50,18 @@ export function AdminView() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = `section-${title.toLowerCase().replace(/\W+/g, '-')}`;
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="mb-3 text-lg font-semibold text-stone-900">
+      <h2 id={id} className="text-title mb-4">
         {title}
       </h2>
       {children}
@@ -73,198 +69,213 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function Figure({
+  label,
+  value,
+  unit,
+  isAlert = false,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  isAlert?: boolean;
+}) {
+  return (
+    <div className="border-rule border-l px-5 py-4 first:border-l-0 max-sm:border-t max-sm:border-l-0 max-sm:first:border-t-0">
+      <dt className="text-sm">{label}</dt>
+      <dd className="mt-1 flex items-baseline gap-2">
+        <span
+          className={
+            isAlert
+              ? 'font-display bg-accent text-accent-ink rounded-[var(--radius-pill)] px-2 text-3xl font-semibold'
+              : 'font-display text-ink text-3xl font-semibold'
+          }
+        >
+          {value}
+        </span>
+        {unit ? <span className="text-sm">{unit}</span> : null}
+      </dd>
+    </div>
+  );
+}
+
 function AutomationHealth() {
   const health = useQuery(api.admin.automationHealth);
   const retry = useMutation(api.admin.retryDelivery);
   const { perform, isPending } = usePerform();
-  if (!health) return <SkeletonList rows={1} />;
+  if (!health) return <SkeletonRows rows={2} />;
 
-  const isHealthy =
-    health.counts.dead === 0 && health.workflowFailures.length === 0;
+  const queued = health.counts.pending + health.counts.delivering;
   return (
-    <Section title="Automation (n8n)">
+    <Section id="automation-heading" title="Automation">
       {!health.isWebhookConfigured ? (
-        <p className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          <AlertTriangle className="size-4" aria-hidden />
-          Notification webhook is not configured. Events are queued and will be
-          retried; see README → n8n setup.
+        <p className="sheet border-l-accent mb-4 border-l-4 px-5 py-4">
+          The notification webhook isn’t configured. Events wait in the queue
+          and are retried; see the README section on n8n setup.
         </p>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat
-          label="Status"
-          value={isHealthy ? 'Healthy' : 'Needs attention'}
-          icon={
-            isHealthy ? (
-              <CheckCircle2 className="text-brand-600 size-5" />
-            ) : (
-              <AlertTriangle className="size-5 text-red-600" />
-            )
-          }
+      <dl className="sheet grid sm:grid-cols-4">
+        <Figure
+          label="Failed deliveries"
+          value={String(health.counts.dead)}
+          unit={health.counts.dead === 1 ? 'event' : 'events'}
+          isAlert={health.counts.dead > 0}
         />
-        <Stat
-          label="Queued / retrying"
-          value={String(health.counts.pending + health.counts.delivering)}
-          hint={
+        <Figure
+          label="Failed n8n runs"
+          value={String(health.workflowFailures.length)}
+          unit={health.workflowFailures.length === 1 ? 'run' : 'runs'}
+          isAlert={health.workflowFailures.length > 0}
+        />
+        <Figure
+          label="Queued or retrying"
+          value={String(queued)}
+          unit={
             health.oldestPendingSince
               ? `oldest ${timeAgo(health.oldestPendingSince)}`
-              : undefined
+              : 'events'
           }
         />
-        <Stat label="Failed deliveries" value={String(health.counts.dead)} />
-        <Stat
+        <Figure
           label="Last delivered"
-          value={health.lastDeliveredAt ? timeAgo(health.lastDeliveredAt) : '—'}
+          value={
+            health.lastDeliveredAt ? timeAgo(health.lastDeliveredAt) : 'Never'
+          }
         />
-      </div>
+      </dl>
 
       {health.deadLetters.length > 0 ? (
-        <Card className="mt-4 divide-y divide-stone-100">
-          {health.deadLetters.map((event) => (
-            <div
-              key={event._id}
-              className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
-            >
-              <Badge tone="red">{event.type}</Badge>
-              <span className="font-mono text-xs text-stone-500">
-                {event.eventId}
-              </span>
-              <span className="text-stone-600">
-                {event.attempts} attempt{event.attempts === 1 ? '' : 's'} ·{' '}
-                {event.lastError ?? 'unknown error'} ·{' '}
-                {timeAgo(event.createdAt)}
-              </span>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="ml-auto"
-                isPending={isPending(event._id)}
-                onClick={() =>
-                  perform(
-                    event._id,
-                    () => retry({ outboxId: event._id }),
-                    'Re-queued for delivery.',
-                  )
-                }
-              >
-                <RotateCw className="size-3.5" aria-hidden /> Retry
-              </Button>
-            </div>
-          ))}
-        </Card>
+        <div className="sheet mt-4 overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">Failed deliveries</caption>
+            <thead>
+              <tr>
+                <th scope="col">Event</th>
+                <th scope="col">Attempts</th>
+                <th scope="col">Last error</th>
+                <th scope="col">Created</th>
+                <th scope="col">
+                  <span className="visually-hidden">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {health.deadLetters.map((event) => (
+                <tr key={event._id}>
+                  <td>
+                    <p className="text-ink font-medium">{event.type}</p>
+                    <p className="num text-xs">{event.eventId}</p>
+                  </td>
+                  <td data-label="Attempts" className="num">
+                    {event.attempts}
+                  </td>
+                  <td data-label="Last error" className="num text-sm">
+                    {event.lastError ?? 'unknown'}
+                  </td>
+                  <td data-label="Created" className="text-sm">
+                    {timeAgo(event.createdAt)}
+                  </td>
+                  <td className="text-right max-md:text-left">
+                    <Button
+                      isPending={isPending(event._id)}
+                      onClick={() =>
+                        perform(event._id, () => retry({ outboxId: event._id }))
+                      }
+                    >
+                      <RotateCw className="size-3.5" aria-hidden /> Retry
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {health.workflowFailures.length > 0 ? (
-        <Card className="mt-4 divide-y divide-stone-100">
-          <p className="px-5 py-3 text-sm font-medium text-stone-800">
-            Failed n8n executions (from the error workflow)
-          </p>
-          {health.workflowFailures.map((failure) => (
-            <div key={failure._id} className="px-5 py-3 text-sm">
-              <p className="font-medium text-stone-800">
-                {failure.workflowName}
-                {failure.failedNode ? (
-                  <span className="font-normal text-stone-500">
-                    {' '}
-                    · node “{failure.failedNode}”
-                  </span>
-                ) : null}
-                <span className="font-normal text-stone-400">
-                  {' '}
-                  · {timeAgo(failure.occurredAt)}
-                </span>
-              </p>
-              <p className="mt-0.5 font-mono text-xs break-all text-red-700">
-                {failure.message}
-              </p>
-            </div>
-          ))}
-        </Card>
+        <div className="sheet mt-4 overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">
+              Failed n8n runs, reported by the error workflow
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Workflow</th>
+                <th scope="col">Failed node</th>
+                <th scope="col">Message</th>
+                <th scope="col">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {health.workflowFailures.map((failure) => (
+                <tr key={failure._id}>
+                  <td className="text-ink font-medium">
+                    {failure.workflowName}
+                  </td>
+                  <td data-label="Failed node" className="text-sm">
+                    {failure.failedNode ?? 'n/a'}
+                  </td>
+                  <td data-label="Message" className="num text-sm break-all">
+                    {failure.message}
+                  </td>
+                  <td data-label="When" className="text-sm whitespace-nowrap">
+                    {timeAgo(failure.occurredAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </Section>
   );
 }
 
-function Stat({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  icon?: ReactNode;
-}) {
-  return (
-    <Card className="p-4">
-      <p className="text-xs font-medium text-stone-500">{label}</p>
-      <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-stone-900">
-        {icon}
-        {value}
-      </p>
-      {hint ? <p className="text-xs text-stone-500">{hint}</p> : null}
-    </Card>
-  );
-}
-
 function AllLoans() {
   const loans = useQuery(api.admin.listLoans);
-  if (!loans) return <SkeletonList rows={2} />;
+  if (!loans) return <SkeletonRows rows={3} />;
   return (
-    <Section title={`All loans (${loans.length})`}>
+    <Section id="loans-heading" title={`All loans (${loans.length})`}>
       {loans.length === 0 ? (
-        <EmptyState
-          icon={<Activity className="size-8" />}
-          title="No loans yet"
-        />
+        <EmptyState title="No loans yet">
+          Requests appear here as soon as a neighbour makes one.
+        </EmptyState>
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 text-xs text-stone-500">
+        <div className="sheet overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">All loans</caption>
+            <thead>
               <tr>
-                <th className="px-4 py-3 font-medium">Tool</th>
-                <th className="px-4 py-3 font-medium">Lender → Borrower</th>
-                <th className="px-4 py-3 font-medium">Dates</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Latest automation</th>
+                <th scope="col">Tool</th>
+                <th scope="col">Lender to borrower</th>
+                <th scope="col">Dates</th>
+                <th scope="col">Status</th>
+                <th scope="col">Latest automation</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
-              {loans.map((loan) => {
-                const latest = loan.activity[0];
-                return (
-                  <tr key={loan._id}>
-                    <td className="px-4 py-3 font-medium text-stone-800">
-                      {loan.toolName}
-                    </td>
-                    <td className="px-4 py-3 text-stone-600">
-                      {loan.lender.displayName} → {loan.borrower.displayName}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-stone-600">
-                      {formatPeriod(loan.startDate, loan.endDate)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-1">
-                        <Badge tone={STATUS_TONE[loan.status]}>
-                          {loan.status}
-                        </Badge>
-                        {loan.phase === 'overdue' ? (
-                          <Badge tone="red">{loan.daysOverdue}d overdue</Badge>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-stone-500">
-                      {latest
-                        ? `${activityLabel(latest).text} · ${timeAgo(latest.occurredAt)}`
-                        : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody>
+              {loans.map((loan) => (
+                <tr key={loan._id}>
+                  <td className="text-ink font-medium">{loan.toolName}</td>
+                  <td data-label="Lender to borrower" className="text-sm">
+                    {loan.lender.displayName} to {loan.borrower.displayName}
+                  </td>
+                  <td data-label="Dates">
+                    <LoanDates loan={{ ...loan, tool: null, activity: [] }} />
+                  </td>
+                  <td data-label="Status">
+                    <LoanStatusChip
+                      loan={{ ...loan, tool: null, activity: [] }}
+                    />
+                  </td>
+                  <td data-label="Latest automation">
+                    <ActivityList items={loan.activity.slice(0, 1)} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </Card>
+        </div>
       )}
     </Section>
   );
@@ -274,61 +285,72 @@ function Users() {
   const users = useQuery(api.admin.listUsers);
   const setTrusted = useMutation(api.admin.setTrustedLender);
   const { perform, isPending } = usePerform();
-  if (!users) return <SkeletonList rows={2} />;
+  if (!users) return <SkeletonRows rows={2} />;
   return (
-    <Section title="Neighbours & trusted lenders">
-      <Card className="divide-y divide-stone-100">
-        {users.map((user) => (
-          <div
-            key={user._id}
-            className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 font-medium text-stone-800">
-                {user.displayName}
-                {user.isTrustedLender ? (
-                  <BadgeCheck
-                    className="text-brand-600 size-4"
-                    aria-label="Trusted lender"
-                  />
-                ) : null}
-                {user.role === 'admin' ? (
-                  <Badge tone="violet">admin</Badge>
-                ) : null}
-                {user.isSelf ? (
-                  <span className="text-xs font-normal text-stone-400">
-                    (you)
+    <Section id="users-heading" title="Neighbours and trusted lenders">
+      <div className="sheet overflow-x-clip">
+        <table className="ruled-table">
+          <caption className="visually-hidden">Neighbours</caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Listings</th>
+              <th scope="col">
+                <span className="visually-hidden">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((user) => (
+              <tr key={user._id}>
+                <td>
+                  <span className="text-ink inline-flex flex-wrap items-center gap-2 font-medium">
+                    {user.displayName}
+                    {user.isSelf ? (
+                      <span className="text-muted text-sm font-normal">
+                        you
+                      </span>
+                    ) : null}
+                    {user.isTrustedLender ? (
+                      <Chip tone="in">
+                        <BadgeCheck className="size-3.5" aria-hidden /> Trusted
+                      </Chip>
+                    ) : null}
+                    {user.role === 'admin' ? (
+                      <Chip tone="ink">Admin</Chip>
+                    ) : null}
                   </span>
-                ) : null}
-              </p>
-              <p className="text-xs text-stone-500">
-                {user.email ?? 'no verified email'} · {user.activeListings}{' '}
-                active listing{user.activeListings === 1 ? '' : 's'}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant={user.isTrustedLender ? 'secondary' : 'primary'}
-              isPending={isPending(user._id)}
-              onClick={() =>
-                perform(
-                  user._id,
-                  () =>
-                    setTrusted({
-                      userId: user._id,
-                      isTrusted: !user.isTrustedLender,
-                    }),
-                  user.isTrustedLender
-                    ? 'Trusted lender badge removed.'
-                    : `${user.displayName} is now a Trusted Lender.`,
-                )
-              }
-            >
-              {user.isTrustedLender ? 'Revoke trusted' : 'Mark trusted lender'}
-            </Button>
-          </div>
-        ))}
-      </Card>
+                </td>
+                <td data-label="Email" className="text-sm break-all">
+                  {user.email ?? 'no verified email'}
+                </td>
+                <td data-label="Listings" className="num">
+                  {user.activeListings}
+                </td>
+                <td className="text-right max-md:text-left">
+                  <Button
+                    variant={user.isTrustedLender ? 'quiet' : 'secondary'}
+                    isPending={isPending(user._id)}
+                    onClick={() =>
+                      perform(user._id, () =>
+                        setTrusted({
+                          userId: user._id,
+                          isTrusted: !user.isTrustedLender,
+                        }),
+                      )
+                    }
+                  >
+                    {user.isTrustedLender
+                      ? 'Revoke trusted'
+                      : 'Mark trusted lender'}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Section>
   );
 }
@@ -343,24 +365,41 @@ const AUDIT_LABEL: Record<string, string> = {
 
 function AuditLog() {
   const entries = useQuery(api.admin.auditLog);
-  if (!entries) return <SkeletonList rows={1} />;
+  if (!entries) return <SkeletonRows rows={1} />;
   return (
-    <Section title="Audit log">
+    <Section id="audit-heading" title="Audit log">
       {entries.length === 0 ? (
-        <p className="text-sm text-stone-500">No privileged actions yet.</p>
+        <p>No privileged actions yet.</p>
       ) : (
-        <Card className="divide-y divide-stone-100">
-          {entries.map((entry) => (
-            <p key={entry._id} className="px-5 py-2.5 text-sm text-stone-700">
-              <span className="font-medium">{entry.actor}</span> ·{' '}
-              {AUDIT_LABEL[entry.action] ?? entry.action}
-              {entry.reason ? (
-                <span className="text-stone-500"> — “{entry.reason}”</span>
-              ) : null}
-              <span className="text-stone-400"> · {timeAgo(entry.at)}</span>
-            </p>
-          ))}
-        </Card>
+        <div className="sheet overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">Audit log</caption>
+            <thead>
+              <tr>
+                <th scope="col">Who</th>
+                <th scope="col">Action</th>
+                <th scope="col">Reason</th>
+                <th scope="col">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={entry._id}>
+                  <td className="text-ink font-medium">{entry.actor}</td>
+                  <td data-label="Action">
+                    {AUDIT_LABEL[entry.action] ?? entry.action}
+                  </td>
+                  <td data-label="Reason" className="text-sm">
+                    {entry.reason ?? 'n/a'}
+                  </td>
+                  <td data-label="When" className="text-sm whitespace-nowrap">
+                    {timeAgo(entry.at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Section>
   );
