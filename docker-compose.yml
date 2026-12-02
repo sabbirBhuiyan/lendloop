@@ -1,0 +1,94 @@
+# Local automation stack: n8n (workflows) + Mailpit (catches all email).
+#
+#   cp n8n/.env.example n8n/.env   # or run scripts/setup-local.sh
+#   docker compose up -d
+#
+# n8n editor:   http://localhost:5678
+# Mailpit inbox: http://localhost:8025
+#
+# Ports bind to 127.0.0.1 only: nothing here is exposed to your network.
+name: lendloop
+
+x-n8n-env:
+  &n8n-env # Encrypts credentials stored in n8n's database. Losing it = re-enter creds.
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in n8n/.env}
+  GENERIC_TIMEZONE: ${LENDLOOP_TIMEZONE:-UTC}
+  TZ: ${LENDLOOP_TIMEZONE:-UTC}
+  # Shared HMAC secrets, read by Code nodes via $env (never typed into nodes,
+  # so they never appear in exported workflow JSON).
+  LENDLOOP_TO_N8N_SECRET: ${LENDLOOP_TO_N8N_SECRET:?Set LENDLOOP_TO_N8N_SECRET in n8n/.env}
+  N8N_TO_LENDLOOP_SECRET: ${N8N_TO_LENDLOOP_SECRET:?Set N8N_TO_LENDLOOP_SECRET in n8n/.env}
+  LENDLOOP_CONVEX_SITE_URL: ${LENDLOOP_CONVEX_SITE_URL:-http://host.docker.internal:3211}
+  LENDLOOP_OPS_EMAIL: ${LENDLOOP_OPS_EMAIL:-ops@lendloop.test}
+  LENDLOOP_FROM_EMAIL: ${LENDLOOP_FROM_EMAIL:-LendLoop <no-reply@lendloop.test>}
+  # Code nodes may read only the variables above (plus n8n's own).
+  N8N_BLOCK_ENV_ACCESS_IN_NODE: 'false'
+  NODE_FUNCTION_ALLOW_BUILTIN: crypto
+  # Privacy: successful runs contain recipient emails, so don't keep them.
+  # Failed runs are kept 7 days for debugging, then pruned.
+  EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+  EXECUTIONS_DATA_SAVE_ON_ERROR: all
+  EXECUTIONS_DATA_PRUNE: 'true'
+  EXECUTIONS_DATA_MAX_AGE: '168'
+  N8N_DIAGNOSTICS_ENABLED: 'false'
+  N8N_PERSONALIZATION_ENABLED: 'false'
+  N8N_HIRING_BANNER_ENABLED: 'false'
+  # SMTP target for the credential created at first boot (see n8n/scripts).
+  LENDLOOP_SMTP_HOST: ${LENDLOOP_SMTP_HOST:-mailpit}
+  LENDLOOP_SMTP_PORT: ${LENDLOOP_SMTP_PORT:-1025}
+  LENDLOOP_SMTP_USER: ${LENDLOOP_SMTP_USER:-}
+  LENDLOOP_SMTP_PASSWORD: ${LENDLOOP_SMTP_PASSWORD:-}
+  LENDLOOP_SMTP_SECURE: ${LENDLOOP_SMTP_SECURE:-false}
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8025:8025' # web inbox
+      - '127.0.0.1:1025:1025' # SMTP
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+
+  # One-shot: imports credentials + workflows into n8n's database, then exits.
+  n8n-init:
+    image: n8nio/n8n:3.4.1
+    entrypoint: ['/bin/sh', '/opt/lendloop/scripts/init.sh']
+    environment: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/opt/lendloop:ro
+    restart: 'no'
+
+  n8n:
+    image: n8nio/n8n:3.4.1
+    restart: unless-stopped
+    depends_on:
+      n8n-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - '127.0.0.1:5678:5678'
+    environment:
+      <<: *n8n-env
+      N8N_HOST: localhost
+      N8N_PORT: '5678'
+      N8N_PROTOCOL: http
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      # Local HTTP only. Behind TLS in production, remove this.
+      N8N_SECURE_COOKIE: 'false'
+    extra_hosts:
+      # Lets n8n reach `npx convex dev` (local backend) on the host.
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:5678/healthz || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  n8n_data:

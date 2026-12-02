@@ -1,0 +1,148 @@
+{
+  "id": "lendloopErrorWf1",
+  "name": "LendLoop \u00b7 Error handler",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error handler\nSet as the *error workflow* of the other LendLoop workflows, so no failed run is silent:\n\n- reports the failure to Convex (`POST /n8n/workflow-failures`, signed, idempotent on execution id) where admins see it in the app;\n- emails the ops inbox with a link to the execution.\n\nError text is redacted of email addresses first.",
+        "width": 480,
+        "height": 260
+      },
+      "id": "ca417a8c-1644-59bb-9c14-fcbc0db2cda2",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -340
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "66a847ef-7ca5-5e93-919b-b073bde1e6b6",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Same scheme as convex/lib/signature.ts:\n//   x-lendloop-signature: t=<unix seconds>,v1=<hex HMAC-SHA256>\n//   signed message: `${t}.${METHOD}.${path}.${rawBody}`\n// The secret comes from the container environment, never from this node,\n// so it can't leak through an exported workflow.\nconst crypto = require('crypto');\nfunction signRequest(method, path, body) {\n  const secret = $env.N8N_TO_LENDLOOP_SECRET;\n  if (!secret || secret.length < 32) throw new Error('N8N_TO_LENDLOOP_SECRET is not configured');\n  const t = Math.floor(Date.now() / 1000);\n  const digest = crypto.createHmac('sha256', secret).update(`${t}.${method}.${path}.${body}`).digest('hex');\n  return `t=${t},v1=${digest}`;\n}\n\n// Summarise the failed execution without personal data: email addresses in\n// error messages are redacted before leaving n8n.\nconst failure = $input.first().json;\nconst redact = (text) => String(text ?? 'Unknown error')\n  .replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '[redacted-email]')\n  .slice(0, 500);\nconst report = {\n  executionId: String(failure.execution?.id ?? `trigger-${Date.now()}`),\n  workflowName: String(failure.workflow?.name ?? 'Unknown workflow').slice(0, 128),\n  failedNode: failure.execution?.lastNodeExecuted ? String(failure.execution.lastNodeExecuted).slice(0, 128) : undefined,\n  message: redact(failure.execution?.error?.message ?? failure.trigger?.error?.message),\n};\nconst body = JSON.stringify(report);\nreturn [{\n  json: {\n    ...report,\n    executionUrl: failure.execution?.url ?? '',\n    url: `${$env.LENDLOOP_CONVEX_SITE_URL}/n8n/workflow-failures`,\n    signature: signRequest('POST', '/n8n/workflow-failures', body),\n    body,\n  },\n}];\n"
+      },
+      "id": "4031485e-75e0-518b-88b8-0b84521b3316",
+      "name": "Build failure report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "85b1e7ee-89f7-56fd-83bd-a364aa40eb42",
+      "name": "Report to LendLoop",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.LENDLOOP_FROM_EMAIL }}",
+        "toEmail": "={{ $env.LENDLOOP_OPS_EMAIL }}",
+        "subject": "=[LendLoop automation] {{ $json.workflowName }} failed",
+        "emailFormat": "text",
+        "text": "=Workflow: {{ $json.workflowName }}\nNode: {{ $json.failedNode || 'n/a' }}\nError: {{ $json.message }}\nExecution: {{ $json.executionUrl }}\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "54d364d4-7fdc-54a0-b2a0-0fdabf857035",
+      "name": "Email ops",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        460,
+        100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopSmtpCred",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Build failure report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build failure report": {
+      "main": [
+        [
+          {
+            "node": "Report to LendLoop",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email ops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "tags": []
+}
