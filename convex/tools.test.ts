@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { api } from './_generated/api';
+import { createPerson, newTest, sampleTool } from './test.setup';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-06-10T12:00:00Z'));
+});
+afterEach(() => vi.useRealTimers());
+
+describe('public listing (anonymous)', () => {
+  it('returns only name and category, never owner details', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    await owner.as.mutation(api.tools.create, sampleTool);
+
+    const list = await t.query(api.tools.listPublic, {});
+    expect(list).toEqual([{ name: 'Cordless drill', category: 'power_tools' }]);
+    expect(Object.keys(list[0]!).sort()).toEqual(['category', 'name']);
+  });
+
+  it('hides tools that are currently on loan', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const toolId = await owner.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-10',
+      endDate: '2026-06-11',
+    });
+    await owner.as.mutation(api.loans.approve, { loanId });
+
+    expect(await t.query(api.tools.listPublic, {})).toEqual([]);
+  });
+
+  it('rejects anonymous calls to signed-in functions', async () => {
+    const t = newTest();
+    await expect(t.query(api.tools.listBoard, {})).rejects.toThrow(/sign in/i);
+    await expect(t.mutation(api.tools.create, sampleTool)).rejects.toThrow(
+      /sign in/i,
+    );
+  });
+});
+
+describe('listing ownership', () => {
+  it('lets the owner edit and delete their listing', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const toolId = await owner.as.mutation(api.tools.create, sampleTool);
+
+    await owner.as.mutation(api.tools.update, {
+      toolId,
+      ...sampleTool,
+      name: 'Impact drill',
+    });
+    expect((await owner.as.query(api.tools.listMine, {}))[0]?.name).toBe(
+      'Impact drill',
+    );
+
+    await owner.as.mutation(api.tools.remove, { toolId });
+    expect(await owner.as.query(api.tools.listMine, {})).toEqual([]);
+  });
+
+  it('forbids editing or deleting someone else’s listing, even for admins', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const stranger = await createPerson(t, 'Sam');
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    const toolId = await owner.as.mutation(api.tools.create, sampleTool);
+
+    for (const actor of [stranger, admin]) {
+      await expect(
+        actor.as.mutation(api.tools.update, {
+          toolId,
+          ...sampleTool,
+          name: 'Mine now',
+        }),
+      ).rejects.toThrow(/only edit your own/i);
+      await expect(
+        actor.as.mutation(api.tools.remove, { toolId }),
+      ).rejects.toThrow(/only delete your own/i);
+    }
+  });
+
+  it('validates and normalises input server-side', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    await expect(
+      owner.as.mutation(api.tools.create, { ...sampleTool, name: ' x ' }),
+    ).rejects.toThrow(/at least 2/);
+    await expect(
+      owner.as.mutation(api.tools.create, {
+        ...sampleTool,
+        description: 'a'.repeat(501),
+      }),
+    ).rejects.toThrow(/at most 500/);
+
+    await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: '  Big   ladder ',
+    });
+    expect((await owner.as.query(api.tools.listMine, {}))[0]?.name).toBe(
+      'Big ladder',
+    );
+  });
+
+  it('blocks deleting a listing with an outstanding loan', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const toolId = await owner.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-12',
+      endDate: '2026-06-13',
+    });
+    await owner.as.mutation(api.loans.approve, { loanId });
+
+    await expect(
+      owner.as.mutation(api.tools.remove, { toolId }),
+    ).rejects.toThrow(/active or upcoming loan/);
+  });
+});
+
+describe('board', () => {
+  it('filters by category and exposes first names only', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const viewer = await createPerson(t, 'Sam');
+    await owner.as.mutation(api.tools.create, sampleTool);
+    await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Rake',
+      category: 'garden',
+    });
+
+    const garden = await viewer.as.query(api.tools.listBoard, {
+      category: 'garden',
+    });
+    expect(garden.map((tool) => tool.name)).toEqual(['Rake']);
+    expect(garden[0]?.owner).toEqual({
+      displayName: 'Maya',
+      isTrustedLender: false,
+    });
+    expect(JSON.stringify(garden)).not.toContain('@');
+  });
+});

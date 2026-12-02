@@ -1,0 +1,345 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { api, internal } from './_generated/api';
+import type { Id } from './_generated/dataModel';
+import { SIGNATURE_HEADER, signRequest, verifyRequest } from './lib/signature';
+import { MAX_ATTEMPTS } from './outbox';
+import { TEST_SECRETS, createPerson, newTest, sampleTool } from './test.setup';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-06-10T12:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function withRequest() {
+  const t = newTest();
+  const lender = await createPerson(t, 'Maya');
+  const borrower = await createPerson(t, 'Sam');
+  const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+  const loanId = await borrower.as.mutation(api.loans.request, {
+    toolId,
+    startDate: '2026-06-12',
+    endDate: '2026-06-13',
+    note: 'Need it for a shelf.',
+  });
+  const outboxId = await t.run(async (ctx) => {
+    const event = await ctx.db.query('outbox').first();
+    return event!._id;
+  });
+  return { t, lender, borrower, toolId, loanId, outboxId };
+}
+
+function stubFetch(status: number) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(null, { status });
+    }),
+  );
+  return calls;
+}
+
+describe('outbox delivery (Convex -> n8n)', () => {
+  it('sends a signed, minimal payload', async () => {
+    const { t, outboxId, loanId } = await withRequest();
+    const calls = stubFetch(200);
+
+    await t.action(internal.outbox.deliver, { outboxId });
+
+    expect(calls).toHaveLength(1);
+    const { url, init } = calls[0]!;
+    const body = String(init.body);
+    const payload = JSON.parse(body);
+    expect(payload).toEqual({
+      schemaVersion: 1,
+      eventId: `evt_${outboxId}`,
+      type: 'loan.requested',
+      occurredAt: expect.any(String),
+      loanId,
+      recipient: {
+        role: 'lender',
+        email: 'maya@lendloop.test',
+        firstName: 'Maya',
+      },
+      tool: { name: 'Cordless drill' },
+      period: { start: '2026-06-12', end: '2026-06-13' },
+      actionUrl: 'http://localhost:3000/incoming',
+    });
+    // Data minimisation: nothing about the borrower, the note or the tool's description.
+    expect(body).not.toContain('sam@');
+    expect(body).not.toContain('shelf');
+    expect(body).not.toContain('batteries');
+
+    const headers = init.headers as Record<string, string>;
+    const verification = await verifyRequest({
+      secrets: [TEST_SECRETS.LENDLOOP_TO_N8N_SECRET],
+      header: headers[SIGNATURE_HEADER] ?? null,
+      method: 'POST',
+      path: new URL(url).pathname,
+      body,
+      nowSeconds: Math.floor(Date.now() / 1000),
+    });
+    expect(verification).toEqual({ ok: true });
+
+    const event = await t.run((ctx) => ctx.db.get('outbox', outboxId));
+    expect(event).toMatchObject({ status: 'delivered', attempts: 1 });
+  });
+
+  it('schedules a retry with backoff on 5xx, then dead-letters after max attempts', async () => {
+    const { t, outboxId, loanId } = await withRequest();
+    stubFetch(503);
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      await t.action(internal.outbox.deliver, { outboxId });
+      const event = await t.run((ctx) => ctx.db.get('outbox', outboxId));
+      expect(event?.attempts).toBe(attempt);
+      expect(event?.status).toBe(attempt < MAX_ATTEMPTS ? 'pending' : 'dead');
+    }
+
+    const activity = await t.run((ctx) =>
+      ctx.db
+        .query('activity')
+        .withIndex('by_loan', (q) => q.eq('loanId', loanId))
+        .collect(),
+    );
+    expect(activity.map((row) => row.kind)).toEqual(['notification_failed']);
+  });
+
+  it('dead-letters immediately on 401 (misconfiguration is not retryable)', async () => {
+    const { t, outboxId } = await withRequest();
+    stubFetch(401);
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'dead',
+      lastError: 'http_401',
+    });
+  });
+
+  it('a delivered event is never sent twice', async () => {
+    const { t, outboxId } = await withRequest();
+    const calls = stubFetch(200);
+    await t.action(internal.outbox.deliver, { outboxId });
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('an admin can re-queue a dead letter', async () => {
+    const { t, outboxId } = await withRequest();
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    stubFetch(401);
+    await t.action(internal.outbox.deliver, { outboxId });
+
+    await admin.as.mutation(api.admin.retryDelivery, { outboxId });
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'pending',
+      attempts: 0,
+    });
+  });
+});
+
+async function signedFetch(
+  t: ReturnType<typeof newTest>,
+  method: 'GET' | 'POST',
+  path: string,
+  payload?: unknown,
+  secret: string = TEST_SECRETS.N8N_TO_LENDLOOP_SECRET,
+) {
+  const body = payload === undefined ? '' : JSON.stringify(payload);
+  const signature = await signRequest({
+    secret,
+    method,
+    path,
+    body,
+    timestamp: Math.floor(Date.now() / 1000),
+  });
+  return t.fetch(path, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      [SIGNATURE_HEADER]: signature,
+    },
+    body: method === 'GET' ? undefined : body,
+  });
+}
+
+async function withOverdueLoan() {
+  const context = await withRequest();
+  const { t, lender, loanId } = context;
+  await lender.as.mutation(api.loans.approve, { loanId });
+  vi.setSystemTime(new Date('2026-06-16T08:00:00Z')); // due 06-13 -> 3 days overdue
+  return { ...context, t, loanId };
+}
+
+describe('n8n -> Convex HTTP endpoints', () => {
+  it('reject unsigned, wrongly signed and replayed requests', async () => {
+    const { t } = await withOverdueLoan();
+    expect(
+      (await t.fetch('/n8n/overdue-loans', { method: 'GET' })).status,
+    ).toBe(401);
+    expect(
+      (
+        await signedFetch(
+          t,
+          'GET',
+          '/n8n/overdue-loans',
+          undefined,
+          'x'.repeat(40),
+        )
+      ).status,
+    ).toBe(401);
+
+    const signature = await signRequest({
+      secret: TEST_SECRETS.N8N_TO_LENDLOOP_SECRET,
+      method: 'GET',
+      path: '/n8n/overdue-loans',
+      body: '',
+      timestamp: Math.floor(Date.now() / 1000) - 3600,
+    });
+    const replay = await t.fetch('/n8n/overdue-loans', {
+      method: 'GET',
+      headers: { [SIGNATURE_HEADER]: signature },
+    });
+    expect(replay.status).toBe(401);
+  });
+
+  it('lists overdue loans with only the fields a reminder needs', async () => {
+    const { t, loanId } = await withOverdueLoan();
+    const response = await signedFetch(t, 'GET', '/n8n/overdue-loans');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      asOf: '2026-06-16',
+      hasMore: false,
+      skippedNoEmail: 0,
+      loans: [
+        {
+          loanId,
+          reminderKey: `${loanId}:2026-06-16`,
+          dueDate: '2026-06-13',
+          daysOverdue: 3,
+          tool: { name: 'Cordless drill' },
+          borrower: { email: 'sam@lendloop.test', firstName: 'Sam' },
+          lender: { firstName: 'Maya' },
+        },
+      ],
+    });
+  });
+
+  it('reminder write-back is idempotent and suppresses same-day re-sends', async () => {
+    const { t, loanId } = await withOverdueLoan();
+    const reminderKey = `${loanId}:2026-06-16`;
+    const report = { reminderKey, status: 'sent', channel: 'email' };
+
+    const first = await signedFetch(t, 'POST', '/n8n/reminders', report);
+    const second = await signedFetch(t, 'POST', '/n8n/reminders', report);
+    expect(await first.json()).toEqual({ result: 'created' });
+    expect(await second.json()).toEqual({ result: 'duplicate' });
+
+    // A late "failed" report for the same key must not downgrade "sent".
+    await signedFetch(t, 'POST', '/n8n/reminders', {
+      ...report,
+      status: 'failed',
+    });
+
+    const state = await t.run(async (ctx) => ({
+      reminders: await ctx.db.query('reminders').collect(),
+      activity: await ctx.db
+        .query('activity')
+        .withIndex('by_loan', (q) => q.eq('loanId', loanId as Id<'loans'>))
+        .collect(),
+    }));
+    expect(state.reminders).toHaveLength(1);
+    expect(state.reminders[0]).toMatchObject({
+      status: 'sent',
+      reportCount: 3,
+    });
+    expect(
+      state.activity.filter((row) => row.kind === 'reminder_sent'),
+    ).toHaveLength(1);
+
+    const rerun = await (
+      await signedFetch(t, 'GET', '/n8n/overdue-loans')
+    ).json();
+    expect(rerun.loans).toEqual([]);
+  });
+
+  it('a failed reminder is retried on the next run and can be upgraded to sent', async () => {
+    const { t, loanId } = await withOverdueLoan();
+    const reminderKey = `${loanId}:2026-06-16`;
+    await signedFetch(t, 'POST', '/n8n/reminders', {
+      reminderKey,
+      status: 'failed',
+      channel: 'email',
+    });
+    expect(
+      (await (await signedFetch(t, 'GET', '/n8n/overdue-loans')).json()).loans,
+    ).toHaveLength(1);
+
+    const upgraded = await signedFetch(t, 'POST', '/n8n/reminders', {
+      reminderKey,
+      status: 'sent',
+      channel: 'email',
+    });
+    expect(await upgraded.json()).toEqual({ result: 'updated' });
+  });
+
+  it('records notification acknowledgements once and shows them on the loan', async () => {
+    const { t, outboxId, borrower } = await withRequest();
+    const ack = {
+      eventId: `evt_${outboxId}`,
+      status: 'sent',
+      channel: 'email',
+    };
+    expect(
+      await (await signedFetch(t, 'POST', '/n8n/notifications', ack)).json(),
+    ).toEqual({ result: 'created' });
+    expect(
+      await (await signedFetch(t, 'POST', '/n8n/notifications', ack)).json(),
+    ).toEqual({ result: 'duplicate' });
+
+    const [mine] = await borrower.as.query(api.loans.listMine, {});
+    expect(mine?.activity).toEqual([
+      expect.objectContaining({
+        kind: 'notification_sent',
+        recipient: 'lender',
+        channel: 'email',
+      }),
+    ]);
+  });
+
+  it('records workflow failures idempotently by execution id', async () => {
+    const { t } = await withRequest();
+    const failure = {
+      executionId: '42',
+      workflowName: 'LendLoop · Overdue reminders',
+      message: 'SMTP timeout',
+    };
+    await signedFetch(t, 'POST', '/n8n/workflow-failures', failure);
+    await signedFetch(t, 'POST', '/n8n/workflow-failures', failure);
+    expect(
+      await t.run((ctx) => ctx.db.query('workflowFailures').collect()),
+    ).toHaveLength(1);
+  });
+
+  it('rejects malformed payloads and unknown ids without leaking details', async () => {
+    const { t } = await withRequest();
+    const bad = await signedFetch(t, 'POST', '/n8n/reminders', {
+      reminderKey: 'x',
+      status: 'maybe',
+    });
+    expect(bad.status).toBe(422);
+    expect(await bad.json()).toEqual({ error: { code: 'invalid_payload' } });
+
+    const unknown = await signedFetch(t, 'POST', '/n8n/reminders', {
+      reminderKey: 'nope:2026-06-16',
+      status: 'sent',
+      channel: 'email',
+    });
+    expect(await unknown.json()).toEqual({ result: 'not_found' });
+  });
+});
