@@ -1,0 +1,104 @@
+/**
+ * Return validators for user-facing queries. Besides documenting the API,
+ * Convex enforces them at runtime: a field that is not declared here (an
+ * email, an internal id, a note) cannot leak to another user by accident.
+ */
+import { v } from 'convex/values';
+
+import {
+  activityKindValidator,
+  categoryValidator,
+  conditionValidator,
+  declineReasonValidator,
+  loanStatusValidator,
+  partyValidator,
+} from './validators';
+
+export const personView = v.object({
+  displayName: v.string(),
+  isTrustedLender: v.boolean(),
+});
+
+export const availabilityView = v.union(
+  v.object({
+    state: v.literal('available'),
+    nextBookedFrom: v.optional(v.string()),
+  }),
+  v.object({
+    state: v.literal('on_loan'),
+    until: v.string(),
+    isOverdue: v.boolean(),
+  }),
+);
+
+export const activityView = v.object({
+  kind: activityKindValidator,
+  recipient: v.optional(partyValidator),
+  channel: v.optional(v.string()),
+  occurredAt: v.number(),
+});
+
+export const loanPhaseView = v.union(
+  v.literal('pending'),
+  v.literal('upcoming'),
+  v.literal('active'),
+  v.literal('overdue'),
+  v.literal('closed'),
+);
+
+export const toolSummaryView = v.union(
+  v.null(),
+  v.object({
+    name: v.string(),
+    category: categoryValidator,
+    isListed: v.boolean(),
+  }),
+);
+
+export const boardToolView = v.object({
+  _id: v.id('tools'),
+  name: v.string(),
+  category: categoryValidator,
+  condition: conditionValidator,
+  description: v.string(),
+  owner: personView,
+  isMine: v.boolean(),
+  availability: availabilityView,
+  bookedPeriods: v.array(v.object({ start: v.string(), end: v.string() })),
+  myPendingRequest: v.union(
+    v.null(),
+    v.object({ startDate: v.string(), endDate: v.string() }),
+  ),
+});
+
+export const myToolView = v.object({
+  _id: v.id('tools'),
+  name: v.string(),
+  category: categoryValidator,
+  condition: conditionValidator,
+  description: v.string(),
+  availability: availabilityView,
+  pendingRequestCount: v.number(),
+});
+
+const loanBase = {
+  _id: v.id('loans'),
+  startDate: v.string(),
+  endDate: v.string(),
+  status: loanStatusValidator,
+  phase: loanPhaseView,
+  tool: toolSummaryView,
+  activity: v.array(activityView),
+};
+
+export const myRequestView = v.object({
+  ...loanBase,
+  declineReason: v.optional(declineReasonValidator),
+  lender: personView,
+});
+
+export const incomingRequestView = v.object({
+  ...loanBase,
+  note: v.optional(v.string()),
+  borrower: personView,
+});
