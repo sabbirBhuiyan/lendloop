@@ -68,11 +68,21 @@ pnpm dev                  # http://localhost:3000
 1. Create an application in the Clerk dashboard (email sign-in is enough).
 2. **Activate the Convex integration:** Dashboard → _Integrations_ → Convex ([direct link](https://dashboard.clerk.com/apps/setup/convex)). Copy the **Frontend API URL**. This is `CLERK_JWT_ISSUER_DOMAIN`.
 3. Copy the publishable and secret keys into `.env.local` (see `.env.example`).
-4. LendLoop reads `email`, `email_verified` and `given_name` from the token. If the app shows _"Add a verified email…"_ after you sign in, add these claims to the session token.
+4. **Add the profile claims to the session token.** The Convex integration sets `aud: "convex"` but no profile fields, and LendLoop needs the user's verified email (to send notifications) and first name (shown to neighbours). Dashboard → _Configure_ → _Sessions_ → _Customize session token_, keep what is there and add:
+
+   ```json
+   {
+     "aud": "convex",
+     "email": "{{user.primary_email_address}}",
+     "given_name": "{{user.first_name}}"
+   }
+   ```
+
+   Clerk's default sign-up verifies an email address before it becomes primary. If a token ever carries `email_verified: false`, LendLoop ignores that address. Without these claims sign-in still works, but the app shows _"Add a verified email…"_, notifications to that user are recorded as undeliverable, and the user appears as "Neighbour".
 
 ### Try the whole flow
 
-1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"New request for your …"_ addressed to that neighbour, and your request shows **"Lender notified by email · just now"**.
+1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"New request for your …"_ addressed to that neighbour, and your request shows **"Lender notified by email, just now"**.
 2. To act as a lender, list a tool under **My listings**. Sign in as a second user (another browser profile) and request it. Approve it under **Incoming**.
 3. Overdue reminders:
    ```bash
@@ -393,6 +403,7 @@ docker-compose.yml     n8n + Mailpit
 - **Reminder idempotency key = loan + calendar day.** This gives "at most one reminder per loan per day" even across manual re-runs, and lets a failed reminder be retried.
 - **Soft deletes for listings.** Loan history stays intact for both parties and for admins.
 - **Mailpit instead of a real provider.** Reviewers see real emails with zero accounts and no risk of emailing real people. Swapping in a real provider takes 4 env vars.
+- **A working-records look instead of a SaaS template.** Warm manila paper, Red Hat Display/Text with Red Hat Mono for dates, ruled tables and state chips (green is in, an outline is out, tangerine needs a hand). Every colour, face, radius and duration is a token (`src/app/tokens.css`). The hero map is generated on the server from a height field (marching-squares contours, a hedge, a stream), so it costs no client JavaScript. It deliberately carries no pins: LendLoop stores no locations.
 - **Native `<dialog>` instead of a component library.** The browser provides focus trap, Escape handling and an inert background. There are few dependencies and nothing hand-rolled to get wrong.
 - **Out of scope by choice:** pagination beyond bounded lists (200 board items, 100 loans per view), image uploads, in-app messaging.
 
