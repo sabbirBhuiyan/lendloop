@@ -1,0 +1,5 @@
+# Explicit allowlist for dependency install scripts (supply-chain hygiene).
+allowBuilds:
+  esbuild: true
+  sharp: false
+  unrs-resolver: false

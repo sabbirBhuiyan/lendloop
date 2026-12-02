@@ -1,0 +1,59 @@
+{
+  "name": "lendloop",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "dev:convex": "convex dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:n8n": "node scripts/check-n8n-workflows.mjs",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:n8n",
+    "setup:local": "bash scripts/setup-local.sh",
+    "seed": "convex run seed:demo",
+    "automation:up": "docker compose --env-file n8n/.env up -d",
+    "automation:down": "docker compose --env-file n8n/.env down",
+    "automation:logs": "docker compose --env-file n8n/.env logs -f n8n",
+    "automation:remind-now": "docker compose --env-file n8n/.env run --rm --no-deps --entrypoint n8n n8n execute --id=lendloopRemindWf",
+    "n8n:export": "node scripts/n8n-export.mjs"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.10.11",
+    "@convex-dev/rate-limiter": "^0.4.3",
+    "convex": "^1.51.0",
+    "convex-helpers": "^0.1.137",
+    "lucide-react": "^1.85.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "sonner": "^2.0.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@convex-dev/eslint-plugin": "^6.0.0",
+    "@edge-runtime/vm": "^5.0.0",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "convex-test": "^0.0.75",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.3.4"
+}

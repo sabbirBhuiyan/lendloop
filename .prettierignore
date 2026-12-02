@@ -1,0 +1,6 @@
+convex/_generated
+.next
+node_modules
+pnpm-lock.yaml
+n8n/workflows
+AGENTS.md
