@@ -4,6 +4,8 @@ import {
   customQuery,
 } from 'convex-helpers/server/customFunctions';
 
+import type { UserIdentity } from 'convex/server';
+
 import type { Doc } from '../_generated/dataModel';
 import {
   mutation,
@@ -15,6 +17,15 @@ import { appError } from './errors';
 import { isAdmin } from './policy';
 
 export type Viewer = Doc<'users'>;
+
+/** The caller's verified identity (Clerk JWT), or an UNAUTHENTICATED error. */
+export async function requireIdentity(
+  ctx: QueryCtx | MutationCtx,
+): Promise<UserIdentity> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw appError('UNAUTHENTICATED', 'Please sign in.');
+  return identity;
+}
 
 /** The signed-in user's row, or null if signed out / not yet provisioned. */
 export async function getViewer(

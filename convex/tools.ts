@@ -29,7 +29,7 @@ const BOARD_LIMIT = 200;
  * data-minimisation guarantee: Convex rejects the response if any other
  * field (owner, description, ids...) is ever added to the projection.
  */
-
+// eslint-disable-next-line @convex-dev/require-access-control -- public by design: the landing page's anonymous list
 export const listPublic = query({
   args: {},
   returns: v.array(v.object({ name: v.string(), category: categoryValidator })),

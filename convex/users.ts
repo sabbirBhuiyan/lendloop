@@ -1,9 +1,8 @@
 import { v } from 'convex/values';
 
 import { internalMutation, mutation, query } from './_generated/server';
-import { getViewer } from './lib/auth';
+import { getViewer, requireIdentity } from './lib/auth';
 import { advanceClock } from './lib/clock';
-import { appError } from './lib/errors';
 import { log } from './lib/log';
 import { roleValidator } from './lib/validators';
 
@@ -30,8 +29,7 @@ function firstName(identity: {
 export const syncCurrent = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw appError('UNAUTHENTICATED', 'Please sign in.');
+    const identity = await requireIdentity(ctx);
     // Guarantees the calendar row exists before this user can create data.
     await advanceClock(ctx);
 
@@ -68,6 +66,7 @@ export const syncCurrent = mutation({
 });
 
 /** The caller's profile, or null while signed out / before first sync. */
+// eslint-disable-next-line @convex-dev/require-access-control -- returns only the caller's own profile, or null when signed out
 export const me = query({
   args: {},
   returns: v.union(
