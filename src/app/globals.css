@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* Brand: a calm, trustworthy green. */
+  --color-brand-50: oklch(0.97 0.02 165);
+  --color-brand-100: oklch(0.94 0.045 165);
+  --color-brand-200: oklch(0.88 0.08 165);
+  --color-brand-500: oklch(0.62 0.13 165);
+  --color-brand-600: oklch(0.53 0.12 165);
+  --color-brand-700: oklch(0.45 0.1 165);
+  --color-brand-900: oklch(0.3 0.06 165);
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-stone-50 text-stone-900;
+}
+
+/* Visible, consistent keyboard focus everywhere. */
+:focus-visible {
+  @apply outline-brand-600 outline-2 outline-offset-2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+dialog::backdrop {
+  @apply bg-stone-900/40 backdrop-blur-[2px];
+}
