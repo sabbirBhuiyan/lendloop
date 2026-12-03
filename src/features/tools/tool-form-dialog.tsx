@@ -12,16 +12,12 @@ import {
   type ToolCondition,
 } from '@convex/lib/domain';
 import { useMutation } from 'convex/react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
+import { CategoryGlyph } from '@/components/category-icon';
+import { ChoiceGroup } from '@/components/ui/choice-group';
 import { Dialog } from '@/components/ui/dialog';
-import {
-  Button,
-  Field,
-  Input,
-  Select,
-  Textarea,
-} from '@/components/ui/primitives';
+import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
 import { FormError } from '@/features/shared/form-error';
 import { usePerform } from '@/lib/use-perform';
 
@@ -77,12 +73,26 @@ function ToolForm({
   const update = useMutation(api.tools.update);
   const { perform, isBusy, error } = usePerform({ inline: true });
   const [form, setForm] = useState(initial);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof ToolDraft>(key: K, value: ToolDraft[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    // Our own checks and messages, not the browser's bubbles; the server
+    // checks the same rules again.
+    const name = form.name.trim();
+    if (name.length < LIMITS.toolNameMin) {
+      setNameError(
+        name
+          ? `Use at least ${LIMITS.toolNameMin} characters.`
+          : 'Give the tool a name.',
+      );
+      nameRef.current?.focus();
+      return;
+    }
     const fields = {
       name: form.name,
       category: form.category,
@@ -97,64 +107,49 @@ function ToolForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Name" htmlFor="tool-name">
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <Field label="Name" htmlFor="tool-name" error={nameError}>
         <Input
+          ref={nameRef}
           id="tool-name"
           name="name"
-          required
           aria-required
+          aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? 'tool-name-error' : undefined}
           autoFocus
           autoComplete="off"
-          minLength={LIMITS.toolNameMin}
           maxLength={LIMITS.toolNameMax}
           value={form.name}
-          onChange={(event) => set('name', event.target.value)}
+          onChange={(event) => {
+            set('name', event.target.value);
+            setNameError(null);
+          }}
           placeholder="Cordless drill (18V)"
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Category" htmlFor="tool-category">
-          <Select
-            id="tool-category"
-            name="category"
-            value={form.category}
-            onChange={(event) =>
-              set(
-                'category',
-                TOOL_CATEGORIES.find((value) => value === event.target.value) ??
-                  form.category,
-              )
-            }
-          >
-            {TOOL_CATEGORIES.map((value) => (
-              <option key={value} value={value}>
-                {CATEGORY_LABELS[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Condition" htmlFor="tool-condition">
-          <Select
-            id="tool-condition"
-            name="condition"
-            value={form.condition}
-            onChange={(event) =>
-              set(
-                'condition',
-                TOOL_CONDITIONS.find((value) => value === event.target.value) ??
-                  form.condition,
-              )
-            }
-          >
-            {TOOL_CONDITIONS.map((value) => (
-              <option key={value} value={value}>
-                {CONDITION_LABELS[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+      <ChoiceGroup
+        legend="Category"
+        name="category"
+        className="grid-cols-2 sm:grid-cols-4"
+        value={form.category}
+        onChange={(value) => set('category', value)}
+        options={TOOL_CATEGORIES.map((value) => ({
+          value,
+          label: CATEGORY_LABELS[value],
+          icon: <CategoryGlyph category={value} />,
+        }))}
+      />
+      <ChoiceGroup
+        legend="Condition"
+        name="condition"
+        className="grid-cols-3 sm:grid-cols-5"
+        value={form.condition}
+        onChange={(value) => set('condition', value)}
+        options={TOOL_CONDITIONS.map((value) => ({
+          value,
+          label: CONDITION_LABELS[value],
+        }))}
+      />
       <Field
         label="Short description"
         htmlFor="tool-description"

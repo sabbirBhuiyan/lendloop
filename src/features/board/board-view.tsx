@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
 
+import { SearchField } from '@/components/ui/search-field';
 import {
   Button,
   Chip,
@@ -79,19 +80,13 @@ export function BoardView() {
       />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-center">
-        <div className="field">
-          <label htmlFor="board-find">Find a thing</label>
-          <input
-            id="board-find"
-            type="search"
-            name="find"
-            autoComplete="off"
-            className="field-control"
-            placeholder="Drill, ladder, tent"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
+        <SearchField
+          id="board-find"
+          label="Find a thing"
+          placeholder="Drill, ladder, tent"
+          value={query}
+          onChange={setQuery}
+        />
         <div
           role="group"
           aria-label="Filter by category"

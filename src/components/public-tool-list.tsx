@@ -6,6 +6,7 @@ import { usePreloadedQuery, type Preloaded } from 'convex/react';
 import { useDeferredValue, useId, useState } from 'react';
 
 import { ToolIcon } from './category-icon';
+import { SearchField } from './ui/search-field';
 
 const VISIBLE_ROWS = 6;
 
@@ -49,19 +50,13 @@ export function PublicToolList({
       </div>
 
       <div className="notebook px-5 pt-5 pb-4">
-        <div className="field">
-          <label htmlFor={fieldId}>Find a thing</label>
-          <input
-            id={fieldId}
-            type="search"
-            name="find"
-            autoComplete="off"
-            className="field-control"
-            placeholder="Drill, ladder, tent"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
+        <SearchField
+          id={fieldId}
+          label="Find a thing"
+          placeholder="Drill, ladder, tent"
+          value={query}
+          onChange={setQuery}
+        />
       </div>
 
       {tools.length === 0 ? (

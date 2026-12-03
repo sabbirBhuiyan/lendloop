@@ -2,22 +2,31 @@
 
 import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
+import { addDays, daysBetween } from '@convex/lib/dates';
 import { LIMITS } from '@convex/lib/domain';
-import { useMutation } from 'convex/react';
-import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery } from 'convex/react';
+import { useId, useState, type FormEvent } from 'react';
 
+import {
+  DateRangeCalendar,
+  type IsoRange,
+} from '@/components/ui/date-range-calendar';
 import { Dialog } from '@/components/ui/dialog';
-import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
+import { Button, Field, Textarea } from '@/components/ui/primitives';
 import { FormError } from '@/features/shared/form-error';
 import { Period } from '@/features/shared/period';
-import { localToday } from '@/lib/format';
+import { formatDate, localToday } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 type RequestableTool = {
   _id: Id<'tools'>;
   name: string;
   owner: { displayName: string };
-  bookedPeriods: { start: string; end: string }[];
+  availability:
+    | { state: 'available' }
+    | { state: 'on_loan'; until: string; isOverdue: boolean };
+  /** Taken days; `isLate`: still out past its end date, held through today. */
+  bookedPeriods: { start: string; end: string; isLate: boolean }[];
 };
 
 export function RequestDialog({
@@ -34,7 +43,7 @@ export function RequestDialog({
       title={tool ? `Borrow the ${tool.name}` : 'Borrow'}
       description={
         tool
-          ? `${tool.owner.displayName} gets an email and can approve or decline.`
+          ? `Choose the days you need it. ${tool.owner.displayName} gets an email and can approve or decline.`
           : undefined
       }
     >
@@ -54,18 +63,41 @@ function RequestForm({
 }) {
   const request = useMutation(api.loans.request);
   const { perform, isBusy, error } = usePerform({ inline: true });
-  const today = localToday();
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(today);
+  const [range, setRange] = useState<IsoRange>({});
   const [note, setNote] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const calendarLabelId = useId();
+
+  // The community's today, as the server will judge the request; the
+  // browser's own date until it loads (or before the clock first ticks).
+  const serverToday = useQuery(api.clock.today);
+  const today =
+    serverToday && serverToday > '1970-01-01' ? serverToday : localToday();
+  const latestStart = addDays(today, LIMITS.maxAdvanceDays);
+  // A start on its own is a one-day loan until a later day is picked.
+  const start = range.start;
+  const end = range.end ?? range.start;
+  const days = start && end ? daysBetween(start, end) + 1 : 0;
+  const isLate =
+    tool.availability.state === 'on_loan' && tool.availability.isOverdue;
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!start || !end) {
+      setProblem('Pick the days you need it.');
+      return;
+    }
+    if (start > latestStart) {
+      setProblem(
+        `A loan can start at most ${LIMITS.maxAdvanceDays} days from today.`,
+      );
+      return;
+    }
     const result = await perform('request', () =>
       request({
         toolId: tool._id,
-        startDate,
-        endDate,
+        startDate: start,
+        endDate: end,
         note: note.trim() || undefined,
       }),
     );
@@ -74,47 +106,60 @@ function RequestForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="From" htmlFor="start-date">
-          <Input
-            id="start-date"
-            name="startDate"
-            autoFocus
-            type="date"
-            required
-            aria-required
-            min={today}
-            value={startDate}
-            onChange={(event) => {
-              setStartDate(event.target.value);
-              if (event.target.value > endDate) setEndDate(event.target.value);
-            }}
-          />
-        </Field>
-        <Field label="Until, inclusive" htmlFor="end-date">
-          <Input
-            id="end-date"
-            name="endDate"
-            type="date"
-            required
-            aria-required
-            min={startDate}
-            value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
-        </Field>
-      </div>
-      {tool.bookedPeriods.length > 0 ? (
-        <p className="bg-paper-3 rounded-[var(--radius-pill)] px-3 py-2 text-sm">
-          Already booked:{' '}
-          {tool.bookedPeriods.map((period, index) => (
-            <span key={period.start} className="text-ink">
-              {index > 0 ? ', ' : ''}
-              <Period start={period.start} end={period.end} />
-            </span>
-          ))}
+      {isLate && tool.availability.state === 'on_loan' ? (
+        <p className="border-l-accent bg-paper-3 rounded-[var(--radius-pill)] border-l-4 px-4 py-3 text-sm">
+          <span className="text-ink font-medium">Not back yet.</span> It was due
+          back on {formatDate(tool.availability.until)}, so it can’t go out
+          today. You can ask for later dates; {tool.owner.displayName} approves
+          once it’s returned.
         </p>
       ) : null}
+
+      <fieldset>
+        <legend id={calendarLabelId} className="visually-hidden">
+          Days you need it
+        </legend>
+        <div className="sheet px-3 pt-2 pb-3">
+          <DateRangeCalendar
+            labelledBy={calendarLabelId}
+            value={range}
+            onChange={(next) => {
+              setRange(next);
+              setProblem(null);
+            }}
+            today={today}
+            lastDay={addDays(latestStart, LIMITS.maxLoanDays - 1)}
+            booked={tool.bookedPeriods}
+            maxNights={LIMITS.maxLoanDays - 1}
+          />
+          <div className="text-muted flex flex-wrap gap-x-5 gap-y-1 px-1 pt-2 text-xs">
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="calendar-key-today" /> Today
+            </span>
+            {tool.bookedPeriods.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="calendar-key-booked" /> Booked
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <p aria-live="polite" className="mt-3 min-h-[1lh] text-sm">
+          {!start || !end ? (
+            'Pick the first day you need it.'
+          ) : (
+            <>
+              <span className="text-ink font-medium">
+                <Period start={start} end={end} />, {days}{' '}
+                {days === 1 ? 'day' : 'days'}.
+              </span>{' '}
+              {range.end
+                ? 'Pick another day to start again.'
+                : `Pick a later day to keep it longer (up to ${LIMITS.maxLoanDays} days).`}
+            </>
+          )}
+        </p>
+      </fieldset>
+
       <Field
         label="Note for the owner (optional)"
         htmlFor="request-note"
@@ -130,7 +175,7 @@ function RequestForm({
           placeholder="What it’s for, when you can collect"
         />
       </Field>
-      <FormError message={error} />
+      <FormError message={problem ?? error} />
       <div className="flex justify-end gap-2">
         <Button variant="quiet" onClick={onDone}>
           Cancel

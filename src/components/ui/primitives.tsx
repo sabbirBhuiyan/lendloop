@@ -1,10 +1,4 @@
-import type {
-  ButtonHTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
 
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
@@ -137,16 +131,21 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   );
 }
 
-/** A field with its label inside the box, and an optional hint. */
+/**
+ * A field with its label inside the box, an optional hint and an error.
+ * The control describes itself with `${htmlFor}-hint` / `${htmlFor}-error`.
+ */
 export function Field({
   label,
   htmlFor,
   hint,
+  error,
   children,
 }: {
   label: string;
   htmlFor: string;
   hint?: string;
+  error?: string | null;
   children: ReactNode;
 }) {
   return (
@@ -155,7 +154,11 @@ export function Field({
         <label htmlFor={htmlFor}>{label}</label>
         {children}
       </div>
-      {hint ? (
+      {error ? (
+        <p id={`${htmlFor}-error`} className="field-error">
+          {error}
+        </p>
+      ) : hint ? (
         <p id={`${htmlFor}-hint`} className="field-hint">
           {hint}
         </p>
@@ -164,15 +167,11 @@ export function Field({
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: ComponentProps<'input'>) {
   return <input {...props} className={cx('field-control', props.className)} />;
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cx('field-control', props.className)} />;
-}
-
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea(props: ComponentProps<'textarea'>) {
   return (
     <textarea {...props} className={cx('field-control', props.className)} />
   );

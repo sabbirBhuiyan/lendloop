@@ -4,6 +4,7 @@ import { Red_Hat_Display, Red_Hat_Mono, Red_Hat_Text } from 'next/font/google';
 import { Toaster } from 'sonner';
 
 import { ConvexClientProvider } from '@/components/convex-client-provider';
+import { clerkAppearance } from '@/lib/clerk-appearance';
 
 import './globals.css';
 
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${display.variable} ${text.variable} ${mono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col">
-        <ClerkProvider>
+        <ClerkProvider appearance={clerkAppearance}>
           <ConvexClientProvider>{children}</ConvexClientProvider>
         </ClerkProvider>
         <Toaster

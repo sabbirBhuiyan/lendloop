@@ -112,3 +112,14 @@ describe('rate limiting (anti email-bombing)', () => {
     ).resolves.toBeDefined();
   });
 });
+
+describe('community date for the calendar', () => {
+  it('serves the server’s today, not the browser’s', async () => {
+    const t = newTest();
+    await createPerson(t, 'Maya'); // ticks the clock
+    expect(await t.query(api.clock.today, {})).toBe('2026-06-10');
+    vi.setSystemTime(new Date('2026-06-11T00:30:00Z'));
+    await t.mutation(internal.clock.tick, {});
+    expect(await t.query(api.clock.today, {})).toBe('2026-06-11');
+  });
+});

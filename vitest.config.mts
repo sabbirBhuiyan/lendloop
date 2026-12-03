@@ -5,6 +5,7 @@ export default defineConfig({
     // Convex functions run in a V8 isolate; edge-runtime is the closest match.
     environment: 'edge-runtime',
     server: { deps: { inline: ['convex-test'] } },
-    include: ['convex/**/*.test.ts'],
+    // Convex functions, plus the client's pure helpers (no DOM needed).
+    include: ['convex/**/*.test.ts', 'src/**/*.test.ts'],
   },
 });
