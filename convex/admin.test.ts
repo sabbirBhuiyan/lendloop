@@ -133,3 +133,37 @@ describe('moderation', () => {
     });
   });
 });
+
+describe('moderation edge cases', () => {
+  it('removing a listing keeps a loan already under way; the lender can still close it', async () => {
+    const t = newTest();
+    const lender = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-10',
+      endDate: '2026-06-12',
+    });
+    await lender.as.mutation(api.loans.approve, { loanId });
+
+    await admin.as.mutation(api.admin.removeTool, {
+      toolId,
+      reason: 'Unsafe: frayed cable',
+    });
+    expect(await borrower.as.query(api.tools.listBoard, {})).toEqual([]);
+    expect(await t.query(api.tools.listPublic, {})).toEqual([]);
+    await lender.as.mutation(api.loans.markReturned, { loanId });
+  });
+
+  it('a removal needs a real reason', async () => {
+    const t = newTest();
+    const lender = await createPerson(t, 'Maya');
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+    await expect(
+      admin.as.mutation(api.admin.removeTool, { toolId, reason: '  no ' }),
+    ).rejects.toThrow(/at least 5/);
+  });
+});

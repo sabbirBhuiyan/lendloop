@@ -207,8 +207,8 @@ function CategoryTab({
 
 function StatusCell({ tool }: { tool: BoardTool }) {
   const { availability } = tool;
-  // Booked periods are sorted and still running or ahead; while the tool is
-  // out, the first one is the current loan.
+  // Booked periods are sorted and still running or ahead (a late loan is
+  // held through today); while the tool is out, the first is the current one.
   const next =
     availability.state === 'on_loan'
       ? tool.bookedPeriods[1]
@@ -217,7 +217,14 @@ function StatusCell({ tool }: { tool: BoardTool }) {
     <div className="flex flex-col items-start gap-1.5">
       {availability.state === 'on_loan' ? (
         availability.isOverdue ? (
-          <Chip tone="due">Overdue since {formatDate(availability.until)}</Chip>
+          <>
+            {/* Late back: the owner's to chase, everyone else just waits. */}
+            <Chip tone={tool.isMine ? 'due' : 'out'}>Not back yet</Chip>
+            <span className="text-xs">
+              Was due{' '}
+              <span className="num">{formatDate(availability.until)}</span>
+            </span>
+          </>
         ) : (
           <Chip tone="out">Out until {formatDate(availability.until)}</Chip>
         )

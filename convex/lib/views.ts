@@ -64,7 +64,10 @@ export const boardToolView = v.object({
   owner: personView,
   isMine: v.boolean(),
   availability: availabilityView,
-  bookedPeriods: v.array(v.object({ start: v.string(), end: v.string() })),
+  /** Days the tool is taken; `isLate`: out past its end date, held through today. */
+  bookedPeriods: v.array(
+    v.object({ start: v.string(), end: v.string(), isLate: v.boolean() }),
+  ),
   myPendingRequest: v.union(
     v.null(),
     v.object({ startDate: v.string(), endDate: v.string() }),

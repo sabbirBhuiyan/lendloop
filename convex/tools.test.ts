@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api } from './_generated/api';
+import { api, internal } from './_generated/api';
 import { createPerson, newTest, sampleTool } from './test.setup';
 
 beforeEach(() => {
@@ -145,5 +145,55 @@ describe('board', () => {
       isTrustedLender: false,
     });
     expect(JSON.stringify(garden)).not.toContain('@');
+  });
+});
+
+describe('listing edge cases', () => {
+  it('deleting a listing declines its waiting requests and tells the borrowers', async () => {
+    const t = newTest();
+    const lender = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-12',
+      endDate: '2026-06-13',
+    });
+    await lender.as.mutation(api.tools.remove, { toolId });
+
+    const loan = await t.run((ctx) => ctx.db.get('loans', loanId));
+    expect(loan).toMatchObject({
+      status: 'declined',
+      declineReason: 'listing_removed',
+    });
+    const events = await t.run((ctx) => ctx.db.query('outbox').collect());
+    expect(
+      events.filter((event) => event.type === 'loan.declined'),
+    ).toMatchObject([{ loanId, recipient: 'borrower' }]);
+  });
+
+  it('the board shows a late loan holding the tool through today', async () => {
+    const t = newTest();
+    const lender = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-10',
+      endDate: '2026-06-11',
+    });
+    await lender.as.mutation(api.loans.approve, { loanId });
+
+    vi.setSystemTime(new Date('2026-06-14T12:00:00Z'));
+    await t.mutation(internal.clock.tick, {});
+    const [tool] = await borrower.as.query(api.tools.listBoard, {});
+    expect(tool.availability).toEqual({
+      state: 'on_loan',
+      until: '2026-06-11',
+      isOverdue: true,
+    });
+    expect(tool.bookedPeriods).toEqual([
+      { start: '2026-06-10', end: '2026-06-14', isLate: true },
+    ]);
   });
 });

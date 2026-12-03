@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, isIsoDate, todayIn } from './dates';
 import {
   canTransition,
+  clashingLoan,
   loanPhase,
+  occupiedPeriod,
   periodsOverlap,
   toolAvailability,
   validateRequestedPeriod,
@@ -71,6 +73,31 @@ describe('periodsOverlap (inclusive)', () => {
   ])('%o -> %s', (other, expected) => {
     expect(periodsOverlap(base, other)).toBe(expected);
     expect(periodsOverlap(other, base)).toBe(expected);
+  });
+});
+
+describe('a loan that has not come back', () => {
+  const late = { startDate: '2026-06-01', endDate: '2026-06-05' }; // due 5 Jun
+  const onTime = { startDate: '2026-06-08', endDate: '2026-06-12' };
+
+  it('holds the tool through today until it is marked returned', () => {
+    expect(occupiedPeriod(late, TODAY)).toEqual({
+      startDate: '2026-06-01',
+      endDate: TODAY,
+    });
+    expect(occupiedPeriod(onTime, TODAY)).toBe(onTime);
+  });
+
+  it('clashes with any request that includes today, not with later ones', () => {
+    const today = { startDate: TODAY, endDate: addDays(TODAY, 1) };
+    const tomorrow = {
+      startDate: addDays(TODAY, 1),
+      endDate: addDays(TODAY, 2),
+    };
+    expect(clashingLoan([late], today, TODAY)).toBe(late);
+    expect(clashingLoan([late], tomorrow, TODAY)).toBeUndefined();
+    // Its booked dates alone would have let both through.
+    expect(periodsOverlap(late, today)).toBe(false);
   });
 });
 

@@ -148,6 +148,37 @@ describe('returns and cancellations', () => {
     return { ...context, loanId };
   }
 
+  it('a tool that has not come back cannot be lent again until returned', async () => {
+    const { t, lender, stranger, loanId, toolId } = await approvedLoan();
+    vi.setSystemTime(new Date('2026-06-14T12:00:00Z')); // due 11 Jun, still out
+
+    // Today is taken by the late loan; tomorrow can be asked for.
+    await expect(
+      stranger.as.mutation(api.loans.request, {
+        toolId,
+        startDate: '2026-06-14',
+        endDate: '2026-06-15',
+      }),
+    ).rejects.toThrow(/hasn’t come back/);
+    const laterId = await stranger.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-15',
+      endDate: '2026-06-16',
+    });
+
+    // Tomorrow comes, still not back: the lender can't approve yet.
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+    await expect(
+      lender.as.mutation(api.loans.approve, { loanId: laterId }),
+    ).rejects.toThrow(/Mark that loan returned first/);
+
+    await lender.as.mutation(api.loans.markReturned, { loanId });
+    await lender.as.mutation(api.loans.approve, { loanId: laterId });
+    expect((await t.run((ctx) => ctx.db.get('loans', laterId)))?.status).toBe(
+      'approved',
+    );
+  });
+
   it('the lender marks a loan returned', async () => {
     const { t, lender, loanId } = await approvedLoan();
     await lender.as.mutation(api.loans.markReturned, { loanId });
@@ -187,5 +218,105 @@ describe('views are scoped to the viewer', () => {
     expect(await lender.as.query(api.loans.listIncoming, {})).toHaveLength(1);
     expect(await stranger.as.query(api.loans.listMine, {})).toHaveLength(0);
     expect(await stranger.as.query(api.loans.listIncoming, {})).toHaveLength(0);
+  });
+});
+
+describe('edge cases', () => {
+  it('a listing that was deleted can no longer be requested', async () => {
+    const { lender, borrower, toolId, requestAs } = await scenario();
+    await lender.as.mutation(api.tools.remove, { toolId });
+    await expect(requestAs(borrower)).rejects.toThrow(/no longer available/);
+  });
+
+  it('refuses a start more than 90 days ahead', async () => {
+    const { borrower, requestAs } = await scenario();
+    await expect(
+      requestAs(borrower, '2026-09-09', '2026-09-10'),
+    ).rejects.toThrow(/at most 90 days ahead/);
+    await requestAs(borrower, '2026-09-08', '2026-09-10'); // day 90 is fine
+  });
+
+  it('a request whose dates have passed cannot be approved, only declined', async () => {
+    const { lender, borrower, requestAs } = await scenario();
+    const loanId = await requestAs(borrower, '2026-06-12', '2026-06-14');
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+    await expect(
+      lender.as.mutation(api.loans.approve, { loanId }),
+    ).rejects.toThrow(/already passed/);
+    await lender.as.mutation(api.loans.decline, { loanId });
+  });
+
+  it('returning a tool early frees the rest of its dates', async () => {
+    const { lender, borrower, stranger, requestAs } = await scenario();
+    const loanId = await requestAs(borrower, '2026-06-10', '2026-06-20');
+    await lender.as.mutation(api.loans.approve, { loanId });
+    await expect(
+      requestAs(stranger, '2026-06-13', '2026-06-15'),
+    ).rejects.toThrow(/already booked/);
+
+    vi.setSystemTime(new Date('2026-06-12T12:00:00Z'));
+    await lender.as.mutation(api.loans.markReturned, { loanId });
+    await requestAs(stranger, '2026-06-13', '2026-06-15');
+  });
+
+  it('an approved loan cannot be withdrawn or declined, only returned', async () => {
+    const { lender, borrower, requestAs } = await scenario();
+    const loanId = await requestAs(borrower);
+    await lender.as.mutation(api.loans.approve, { loanId });
+    await expect(
+      borrower.as.mutation(api.loans.cancel, { loanId }),
+    ).rejects.toThrow(/already approved/);
+    await expect(
+      lender.as.mutation(api.loans.decline, { loanId }),
+    ).rejects.toThrow(/already approved/);
+  });
+
+  it('tidies a note and refuses one that is too long', async () => {
+    const { t, borrower, toolId } = await scenario();
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-12',
+      endDate: '2026-06-14',
+      note: '  For the shed.\n\n\n\nBack by six.  ',
+    });
+    const loan = await t.run((ctx) => ctx.db.get('loans', loanId));
+    expect(loan?.note).toBe('For the shed.\n\nBack by six.');
+
+    await borrower.as.mutation(api.loans.cancel, { loanId });
+    await expect(
+      borrower.as.mutation(api.loans.request, {
+        toolId,
+        startDate: '2026-06-12',
+        endDate: '2026-06-14',
+        note: 'x'.repeat(281),
+      }),
+    ).rejects.toThrow(/at most 280 characters/);
+  });
+
+  it('caps how many requests one person can have waiting', async () => {
+    const { t, lender, borrower, requestAs } = await scenario();
+    // Ten requests already waiting, on ten other tools.
+    await t.run(async (ctx) => {
+      for (let index = 0; index < 10; index++) {
+        const toolId = await ctx.db.insert('tools', {
+          ...sampleTool,
+          ownerId: lender.id,
+          status: 'active',
+          updatedAt: Date.now(),
+        });
+        await ctx.db.insert('loans', {
+          toolId,
+          ownerId: lender.id,
+          borrowerId: borrower.id,
+          startDate: '2026-06-12',
+          endDate: '2026-06-13',
+          status: 'requested',
+          updatedAt: Date.now(),
+        });
+      }
+    });
+    await expect(requestAs(borrower)).rejects.toThrow(
+      /at most 10 pending requests/,
+    );
   });
 });

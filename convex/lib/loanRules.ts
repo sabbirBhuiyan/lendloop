@@ -51,6 +51,28 @@ export function periodsOverlap(a: Period, b: Period): boolean {
   return a.startDate <= b.endDate && b.startDate <= a.endDate;
 }
 
+/**
+ * The days an approved loan actually holds the tool. A loan that ran past
+ * its end date without being marked returned still has it, so it holds the
+ * tool through today: nobody can be lent something that hasn't come back.
+ */
+export function occupiedPeriod(loan: Period, today: string): Period {
+  return loan.endDate < today
+    ? { startDate: loan.startDate, endDate: today }
+    : loan;
+}
+
+/** The approved loan that holds the tool on any of these days, if one does. */
+export function clashingLoan<T extends Period>(
+  approvedLoans: readonly T[],
+  period: Period,
+  today: string,
+): T | undefined {
+  return approvedLoans.find((loan) =>
+    periodsOverlap(occupiedPeriod(loan, today), period),
+  );
+}
+
 const TRANSITIONS: Record<LoanStatus, readonly LoanStatus[]> = {
   requested: ['approved', 'declined', 'cancelled'],
   approved: ['returned'],

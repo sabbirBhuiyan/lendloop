@@ -5,7 +5,7 @@ import { userMutation, userQuery } from './lib/auth';
 import { readToday } from './lib/clock';
 import { LIMITS } from './lib/domain';
 import { appError } from './lib/errors';
-import { toolAvailability } from './lib/loanRules';
+import { occupiedPeriod, toolAvailability } from './lib/loanRules';
 import {
   approvedLoansForTool,
   cleanMultiline,
@@ -97,9 +97,16 @@ export const listBoard = userQuery({
           isMine: tool.ownerId === ctx.viewer._id,
           availability: toolAvailability(approved, today),
           // Dates only: who borrowed it is none of the viewer's business.
+          // A loan that hasn't come back holds the tool through today.
           bookedPeriods: approved
-            .filter((loan) => loan.endDate >= today)
-            .map((loan) => ({ start: loan.startDate, end: loan.endDate }))
+            .map((loan) => {
+              const held = occupiedPeriod(loan, today);
+              return {
+                start: held.startDate,
+                end: held.endDate,
+                isLate: loan.endDate < today,
+              };
+            })
             .sort((a, b) => a.start.localeCompare(b.start)),
           myPendingRequest: myOpen
             ? { startDate: myOpen.startDate, endDate: myOpen.endDate }

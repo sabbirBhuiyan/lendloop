@@ -343,3 +343,29 @@ describe('n8n -> Convex HTTP endpoints', () => {
     expect(await unknown.json()).toEqual({ result: 'not_found' });
   });
 });
+
+describe('delivery edge cases', () => {
+  it('never sends for someone without an email: dead-lettered at once, shown on the loan', async () => {
+    const { t, lender, outboxId, loanId } = await withRequest();
+    await t.run((ctx) =>
+      ctx.db.patch('users', lender.id, { email: undefined }),
+    );
+    const calls = stubFetch(200);
+
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(calls).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'dead',
+      lastError: 'recipient_email_missing',
+    });
+    const activity = await t.run((ctx) =>
+      ctx.db
+        .query('activity')
+        .withIndex('by_loan', (q) => q.eq('loanId', loanId))
+        .collect(),
+    );
+    expect(activity.map((row) => row.kind)).toEqual([
+      'notification_undeliverable',
+    ]);
+  });
+});

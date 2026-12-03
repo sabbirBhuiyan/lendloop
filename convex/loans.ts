@@ -8,8 +8,8 @@ import { LIMITS, type LoanStatus } from './lib/domain';
 import { appError } from './lib/errors';
 import {
   canTransition,
+  clashingLoan,
   loanPhase,
-  periodsOverlap,
   validateRequestedPeriod,
 } from './lib/loanRules';
 import {
@@ -73,14 +73,21 @@ export const request = userMutation({
     }
 
     const period = { startDate, endDate };
-    const validity = validateRequestedPeriod(period, computeToday());
+    const today = computeToday();
+    const validity = validateRequestedPeriod(period, today);
     if (!validity.ok) throw appError('VALIDATION', validity.message);
 
-    const approved = await approvedLoansForTool(ctx, toolId);
-    if (approved.some((loan) => periodsOverlap(loan, period))) {
+    const clash = clashingLoan(
+      await approvedLoansForTool(ctx, toolId),
+      period,
+      today,
+    );
+    if (clash) {
       throw appError(
         'CONFLICT',
-        'The tool is already booked for some of those dates.',
+        clash.endDate < today
+          ? 'It hasn’t come back from its last loan yet. Choose dates from tomorrow onwards.'
+          : 'The tool is already booked for some of those dates.',
       );
     }
 
@@ -155,7 +162,8 @@ export const approve = userMutation({
     }
     assertTransition(loan, 'approved');
     await getActiveTool(ctx, loan.toolId);
-    if (loan.endDate < computeToday()) {
+    const today = computeToday();
+    if (loan.endDate < today) {
       throw appError(
         'CONFLICT',
         'These dates have already passed. Decline the request instead.',
@@ -164,11 +172,17 @@ export const approve = userMutation({
 
     // Convex mutations are serializable transactions: this check and the
     // write below cannot interleave with a concurrent approval.
-    const approved = await approvedLoansForTool(ctx, loan.toolId);
-    if (approved.some((other) => periodsOverlap(other, loan))) {
+    const clash = clashingLoan(
+      await approvedLoansForTool(ctx, loan.toolId),
+      loan,
+      today,
+    );
+    if (clash) {
       throw appError(
         'CONFLICT',
-        'You already approved another loan for overlapping dates.',
+        clash.endDate < today
+          ? 'It hasn’t come back from its last loan yet. Mark that loan returned first.'
+          : 'You already approved another loan for overlapping dates.',
       );
     }
 
