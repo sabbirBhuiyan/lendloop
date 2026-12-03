@@ -1,1 +1,1 @@
-LendLoop: Borrow what you need. Lend what you don’t. A neighbourhood tool library.
+LendLoop, a neighbourhood tool library. Headline: Borrow what you need. Lend what you don’t. Beside it, a list of tools available now: a cordless drill, an extension ladder, a two-person tent and a mitre saw.

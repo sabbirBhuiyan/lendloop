@@ -1,4 +1,5 @@
 import { preloadQuery } from 'convex/nextjs';
+import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 
@@ -9,6 +10,7 @@ import {
   PublicToolListSkeleton,
 } from '@/components/public-tool-list';
 import { SurveyMap } from '@/components/survey-map';
+import { AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/site';
 import { api } from '@convex/_generated/api';
 import { LIMITS } from '@convex/lib/domain';
 
@@ -30,9 +32,41 @@ const HOW = [
   },
 ] as const;
 
+export const metadata: Metadata = { alternates: { canonical: '/' } };
+
+// Structured data for search engines: what the site is, in schema.org terms.
+const STRUCTURED_DATA = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      name: SITE_NAME,
+      url: SITE_URL,
+      description: SITE_DESCRIPTION,
+      inLanguage: 'en-GB',
+    },
+    {
+      '@type': 'WebApplication',
+      name: SITE_NAME,
+      url: SITE_URL,
+      description: SITE_DESCRIPTION,
+      applicationCategory: 'LifestyleApplication',
+      operatingSystem: 'Any (web browser)',
+      author: { '@type': 'Person', name: AUTHOR.name, url: AUTHOR.url },
+    },
+  ],
+};
+
 export default function LandingPage() {
   return (
     <div className="flex flex-1 flex-col">
+      <script
+        type="application/ld+json"
+        // Escape "<" so the JSON can never close the script element.
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, '\\u003c'),
+        }}
+      />
       <header className="border-ink bg-paper relative z-10 border-b">
         <div className="container flex h-16 items-center justify-between gap-4">
           <Logo />
@@ -112,11 +146,37 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="container py-16">
-        <p className="font-display text-ink text-2xl font-semibold tracking-[-0.02em]">
-          A neighbourhood tool library.
-        </p>
-        <p className="mt-3 text-sm">LendLoop is a fictional demo.</p>
+      <footer className="container flex flex-wrap items-end justify-between gap-x-16 gap-y-10 py-16">
+        <div>
+          <p className="font-display text-ink text-2xl font-semibold tracking-[-0.02em]">
+            A neighbourhood tool library.
+          </p>
+          <p className="mt-3 text-sm">LendLoop is a fictional demo.</p>
+        </div>
+        <div className="text-sm sm:text-right">
+          <p>
+            Designed and built by{' '}
+            <span className="text-ink font-medium">{AUTHOR.name}</span>.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 sm:justify-end">
+            <li>
+              <a
+                href={AUTHOR.url}
+                className="link"
+                target="_blank"
+                rel="author noopener"
+              >
+                {AUTHOR.url.replace('https://', '')}
+                <span className="visually-hidden"> (opens in a new tab)</span>
+              </a>
+            </li>
+            <li>
+              <a href={`mailto:${AUTHOR.email}`} className="link">
+                {AUTHOR.email}
+              </a>
+            </li>
+          </ul>
+        </div>
       </footer>
     </div>
   );
