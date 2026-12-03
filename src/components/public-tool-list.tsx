@@ -114,6 +114,27 @@ function withStableKeys(tools: PublicTool[]) {
   });
 }
 
+/** The shelf when the backend can't be reached: the page around it still works. */
+export function PublicToolListUnavailable() {
+  return (
+    <section aria-labelledby="shelf-heading" className="entry">
+      <div className="entry-head">
+        <h2
+          id="shelf-heading"
+          className="text-paper font-body text-md font-medium tracking-normal"
+        >
+          Available now
+        </h2>
+      </div>
+      <div className="notebook px-5 py-8">
+        <p role="status" className="max-w-[40ch]">
+          The shelf can’t be shown right now. Refresh the page in a moment.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function PublicToolListSkeleton() {
   return (
     <div className="entry" role="status" aria-label="Loading tools">

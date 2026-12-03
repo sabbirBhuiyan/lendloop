@@ -1,5 +1,6 @@
 import { preloadQuery } from 'convex/nextjs';
 import type { Metadata } from 'next';
+import { unstable_rethrow } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 
@@ -8,6 +9,7 @@ import { Logo } from '@/components/logo';
 import {
   PublicToolList,
   PublicToolListSkeleton,
+  PublicToolListUnavailable,
 } from '@/components/public-tool-list';
 import { SurveyMap } from '@/components/survey-map';
 import { AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/site';
@@ -186,6 +188,21 @@ async function PreloadedTools() {
   // Request-time data: rendered on the server for a fast first paint, then
   // kept live over Convex's websocket on the client.
   await connection();
-  const preloaded = await preloadQuery(api.tools.listPublic, {});
+  let preloaded;
+  try {
+    preloaded = await preloadQuery(api.tools.listPublic, {});
+  } catch (error: unknown) {
+    unstable_rethrow(error);
+    // The backend is unreachable: the rest of the page still works, so the
+    // shelf says so instead of the whole page failing.
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'landing.shelf_unavailable',
+        errorName: error instanceof Error ? error.name : typeof error,
+      }),
+    );
+    return <PublicToolListUnavailable />;
+  }
   return <PublicToolList preloaded={preloaded} />;
 }

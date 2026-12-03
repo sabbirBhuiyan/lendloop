@@ -3,6 +3,7 @@ import { HOUR, RateLimiter } from '@convex-dev/rate-limiter';
 import { components } from '../_generated/api';
 import type { MutationCtx } from '../_generated/server';
 import { appError } from './errors';
+import { log } from './log';
 
 /**
  * Per-user limits on actions that make n8n email someone. Without them a
@@ -25,6 +26,8 @@ export async function enforceRateLimit(
 ): Promise<void> {
   const { ok, retryAfter } = await rateLimiter.limit(ctx, name, { key });
   if (!ok) {
+    // Repeated hits from one key are the signal for abuse dashboards.
+    log.warn('rate_limit.hit', { limit: name, userId: key, retryAfter });
     const minutes = Math.max(1, Math.ceil(retryAfter / 60_000));
     throw appError(
       'RATE_LIMITED',

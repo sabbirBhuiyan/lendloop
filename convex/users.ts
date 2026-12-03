@@ -115,6 +115,7 @@ export const setRole = internalMutation({
         targetId: user._id,
         reason: `role=${role}`,
       });
+      log.info('user.role_changed', { userId: user._id, role });
     }
     return { userId: user._id, role };
   },

@@ -1,16 +1,14 @@
 'use client';
 
-import { isAppErrorData } from '@convex/lib/errors';
-import { ConvexError } from 'convex/values';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
+import { appErrorOf, reportError } from './report-error';
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof ConvexError && isAppErrorData(error.data)) {
-    return error.data.message;
-  }
   // Unexpected errors: never surface internals to the user.
-  return 'Something went wrong. Please try again.';
+  return (
+    appErrorOf(error)?.message ?? 'Something went wrong. Please try again.'
+  );
 }
 
 /**
@@ -35,6 +33,7 @@ export function usePerform({ inline = false }: { inline?: boolean } = {}) {
       try {
         return { ok: true, value: await run() };
       } catch (caught: unknown) {
+        reportError(caught, `action:${key}`);
         const message = errorMessage(caught);
         if (inline) setError(message);
         else toast.error(message);

@@ -5,10 +5,13 @@ import { internal } from './_generated/api';
 import { httpAction, type ActionCtx } from './_generated/server';
 import { computeToday } from './lib/clock';
 import { getConfig, inboundSecrets } from './lib/config';
-import { log } from './lib/log';
+import { errorFields, log, type LogFields } from './lib/log';
 import { SIGNATURE_HEADER, verifyRequest } from './lib/signature';
 
 const MAX_BODY_BYTES = 16 * 1024;
+export const REQUEST_ID_HEADER = 'x-request-id';
+/** A caller's id is echoed only if it is short and plain; else we mint one. */
+const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -20,39 +23,59 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-const errorResponse = (status: number, code: string) =>
-  json(status, { error: { code } });
+/** A refusal: the bare code goes to the caller, `fields` only to the logs. */
+type Rejection = {
+  status: number;
+  code: string;
+  level: 'warn' | 'error';
+  fields?: LogFields;
+};
+const reject = (
+  status: number,
+  code: string,
+  level: Rejection['level'] = 'warn',
+  fields?: LogFields,
+): Rejection => ({ status, code, level, fields });
 
 /**
  * Wrap an n8n -> Convex endpoint: size limit, HMAC verification against the
  * exact raw body (+ method, path, timestamp), then schema validation.
  * Failures return a bare error code; details go to structured logs only.
+ * Every request gets a request id (n8n's, or a fresh one), echoed in the
+ * response and on its log line, so one execution can be traced end to end.
  */
 function signedEndpoint<Schema extends z.ZodType>(
   name: string,
   schema: Schema,
   handle: (ctx: ActionCtx, input: z.infer<Schema>) => Promise<unknown>,
 ) {
-  return httpAction(async (ctx, request) => {
+  async function run(
+    ctx: ActionCtx,
+    request: Request,
+  ): Promise<{ status: number; body: unknown } | Rejection> {
     const declaredLength = Number(request.headers.get('content-length') ?? 0);
     if (declaredLength > MAX_BODY_BYTES) {
-      return errorResponse(413, 'payload_too_large');
+      return reject(413, 'payload_too_large');
     }
     const body = await request.text();
-    if (body.length > MAX_BODY_BYTES) {
-      return errorResponse(413, 'payload_too_large');
+    // Bytes, not UTF-16 units: a body of multi-byte characters can be
+    // under the limit in .length and well over it on the wire.
+    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) {
+      return reject(413, 'payload_too_large');
     }
 
     let secrets: string[];
     try {
       secrets = inboundSecrets(getConfig());
     } catch {
-      log.error('http.config_invalid', { endpoint: name });
-      return errorResponse(503, 'not_configured');
+      return reject(503, 'not_configured', 'error', {
+        cause: 'config_invalid',
+      });
     }
     if (secrets.length === 0) {
-      log.error('http.secret_missing', { endpoint: name });
-      return errorResponse(503, 'not_configured');
+      return reject(503, 'not_configured', 'error', {
+        cause: 'secret_missing',
+      });
     }
 
     const verification = await verifyRequest({
@@ -64,11 +87,9 @@ function signedEndpoint<Schema extends z.ZodType>(
       nowSeconds: Math.floor(Date.now() / 1000),
     });
     if (!verification.ok) {
-      log.warn('http.signature_rejected', {
-        endpoint: name,
-        reason: verification.reason,
+      return reject(401, 'invalid_signature', 'warn', {
+        cause: verification.reason,
       });
-      return errorResponse(401, 'invalid_signature');
     }
 
     let decoded: unknown = {};
@@ -76,29 +97,54 @@ function signedEndpoint<Schema extends z.ZodType>(
       try {
         decoded = JSON.parse(body);
       } catch {
-        return errorResponse(400, 'invalid_json');
+        return reject(400, 'invalid_json');
       }
     }
     const parsed = schema.safeParse(decoded);
     if (!parsed.success) {
-      log.warn('http.validation_failed', {
-        endpoint: name,
+      return reject(422, 'invalid_payload', 'warn', {
         fields: parsed.error.issues
           .map((issue) => issue.path.join('.'))
           .join(','),
       });
-      return errorResponse(422, 'invalid_payload');
     }
 
     try {
-      return json(200, await handle(ctx, parsed.data));
+      return { status: 200, body: await handle(ctx, parsed.data) };
     } catch (error: unknown) {
-      log.error('http.handler_failed', {
-        endpoint: name,
-        error: error instanceof Error ? error.name : 'unknown',
-      });
-      return errorResponse(500, 'internal_error');
+      return reject(500, 'internal_error', 'error', errorFields(error));
     }
+  }
+
+  return httpAction(async (ctx, request) => {
+    const startedAt = Date.now();
+    const offered = request.headers.get(REQUEST_ID_HEADER);
+    const requestId =
+      offered && REQUEST_ID.test(offered) ? offered : crypto.randomUUID();
+
+    const outcome = await run(ctx, request);
+    const isRejection = 'code' in outcome;
+    const response = isRejection
+      ? json(outcome.status, { error: { code: outcome.code } })
+      : json(outcome.status, outcome.body);
+    response.headers.set(REQUEST_ID_HEADER, requestId);
+
+    const fields: LogFields = {
+      endpoint: name,
+      requestId,
+      status: outcome.status,
+      durationMs: Date.now() - startedAt,
+    };
+    if (isRejection) {
+      log[outcome.level]('http.request_rejected', {
+        ...fields,
+        code: outcome.code,
+        ...outcome.fields,
+      });
+    } else {
+      log.info('http.request', fields);
+    }
+    return response;
   });
 }
 

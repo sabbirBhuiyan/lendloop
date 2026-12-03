@@ -6,6 +6,7 @@ import { readToday } from './lib/clock';
 import { LIMITS } from './lib/domain';
 import { appError } from './lib/errors';
 import { occupiedPeriod, toolAvailability } from './lib/loanRules';
+import { log } from './lib/log';
 import {
   approvedLoansForTool,
   cleanMultiline,
@@ -235,6 +236,7 @@ export const remove = userMutation({
       status: 'deleted',
       updatedAt: Date.now(),
     });
+    log.info('tool.deleted', { toolId, ownerId: ctx.viewer._id });
     return null;
   },
 });

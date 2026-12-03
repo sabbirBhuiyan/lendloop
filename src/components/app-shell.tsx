@@ -14,9 +14,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { appErrorOf, reportError } from '@/lib/report-error';
+
 import { Logo } from './logo';
 import { PillMarker, usePillMarker } from './ui/pill-marker';
-import { Chip, SkeletonRows, cx } from './ui/primitives';
+import { Button, Chip, EmptyState, SkeletonRows, cx } from './ui/primitives';
 
 const NAV = [
   { href: '/board', label: 'Board' },
@@ -115,17 +117,42 @@ function ViewerChips() {
 function EnsureUser({ children }: { children: ReactNode }) {
   const sync = useMutation(api.users.syncCurrent);
   const me = useQuery(api.users.me);
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    sync().catch(() => setHasFailed(true));
-  }, [sync]);
+    let isCurrent = true;
+    sync().catch((error: unknown) => {
+      reportError(error, 'account.sync');
+      if (isCurrent) setFailure({ error });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [sync, attempt]);
 
-  if (hasFailed) {
+  if (failure) {
     return (
-      <p role="alert" className="sheet p-6">
-        We couldn’t set up your account. Please refresh the page.
-      </p>
+      <div role="alert">
+        <EmptyState
+          title="We couldn’t set up your account"
+          action={
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setFailure(null);
+                setAttempt((count) => count + 1);
+              }}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {appErrorOf(failure.error)?.message ??
+            'Check your connection, then try again.'}
+        </EmptyState>
+      </div>
     );
   }
   if (!me) return <SkeletonRows />;

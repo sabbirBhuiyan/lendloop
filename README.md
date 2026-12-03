@@ -8,12 +8,13 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 
 **Built by** [Sabbir Rahman Bhuiyan](https://sabbirbhuiyan.com), Full-Stack Software Engineer. [Portfolio](https://sabbirbhuiyan.com), [email](mailto:sabbir0806@gmail.com), [GitHub](https://github.com/sabbirBhuiyan), [LinkedIn](https://linkedin.com/in/sabbirbhuiyan08). More in [§12](#12-author).
 
-|                  |                                                                                                                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                |
-| Tests            | 119 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency |
-| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                              |
-| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                    |
+|                  |                                                                                                                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                               |
+| Tests            | 136 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction |
+| Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                    |
+| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                             |
+| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                   |
 
 ---
 
@@ -191,6 +192,25 @@ sequenceDiagram
 
 **Why a clock table?** Convex re-runs a subscribed query only when data it read changes, so calling `Date.now()` in a query can return stale answers (and churns the query cache). A cron writes today's date into one document. Queries read it, so every open board re-renders exactly once, at midnight in the configured `LENDLOOP_TIMEZONE`.
 
+### Errors and logging
+
+**One error vocabulary.** Convex functions refuse with `ConvexError({ code, message })`: a stable code (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION`, `CONFLICT`, `LIMIT_REACHED`, `RATE_LIMITED`) the client branches on, and a message written for the user. Anything else is unexpected: the user gets a plain apology and a reference, never the raw error.
+
+| Where it goes wrong                                              | What the user sees                                                                | Way out                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------- |
+| A form or row action (`usePerform`)                              | The rule's own message: inline for forms, a toast for row actions                 | Change the input and resubmit                  |
+| A live query refused mid-session (access revoked, session ended) | `(app)/error.tsx`, inside the app shell so navigation still works, worded by code | Try again, sign in again, or back to the board |
+| Account setup on first sign-in                                   | A notice with the reason when there is one                                        | Try again (re-runs the sync)                   |
+| The root layout itself                                           | `global-error.tsx`, which brings its own document and styles                      | Try again                                      |
+| Convex unreachable while rendering the landing page              | The shelf says it can't be shown; the rest of the page renders                    | Refresh                                        |
+
+**One log shape everywhere.** Every log line is a single JSON object with `level`, a stable dotted `event` and ids, codes, counts or durations: Convex functions (`convex/lib/log.ts`), Next server errors (`src/instrumentation.ts`, `onRequestError`) and the browser (`src/lib/report-error.ts`, also wired to uncaught errors and unhandled rejections). Examples: `loan.event_queued` for every loan transition, `outbox.dead_lettered`, `http.request` with status and duration, `http.request_rejected` with the reason, `authz.denied`, `rate_limit.hit`, `admin.*` for moderation.
+
+- **No personal data in logs, even by mistake.** The logger redacts fields whose key names personal data or a secret (`email`, `displayName`, `note`, `reason`, `token`, `signature`…) and masks anything that looks like an email address in any other field. Caught errors are logged as their class and code, never their message, which can quote user input.
+- **Traceable end to end.** Every `/n8n/*` call carries an `x-request-id` (n8n's, if it sends a well-formed one, otherwise a fresh UUID), echoed in the response and on its log line. The error page shows a reference (Next's digest, or Convex's request id) that matches a server log line, so a user's report finds the incident.
+- **Expected outcomes aren't incidents.** Only unexpected errors are reported from the client: "those dates are taken" is a rule working, not something to page anyone about.
+- **One seam for monitoring.** `reportError` is the single place a client SDK (Sentry, Datadog RUM) plugs in; Convex log streams forward the backend lines.
+
 ---
 
 ## 4. Roles and access control
@@ -269,16 +289,19 @@ signed message:       `${t}.${METHOD}.${path}.${rawBody}`
 
 ### Failure handling: nothing fails silently
 
-| Failure                                    | What happens                                                                                 | Where you see it                                                                   |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| n8n down / 5xx / timeout / 429             | Convex retries with exponential backoff + jitter (30 s → 2 h, 6 attempts), then dead-letters | Admin → Automation: queued count, _Failed deliveries_ with **Retry**               |
-| Bad signature / misconfigured URL (4xx)    | Not retried (retrying won't fix config); dead-lettered at once                               | Admin → Failed deliveries (`http_401`)                                             |
-| Recipient has no verified email            | Dead-lettered as _undeliverable_                                                             | Loan activity: "Lender has no verified email"                                      |
-| SMTP down                                  | n8n retries 3× (5 s apart), writes back `failed`, then fails the run → error workflow        | Loan activity ("Couldn't notify lender"), Admin → Failed n8n executions, ops email |
-| Write-back to Convex fails                 | HTTP node retries 4×, then the run fails → error workflow                                    | Admin + ops email                                                                  |
-| Reminder failed                            | Recorded as `failed`; picked up again on the next run                                        | Loan activity "Overdue reminder failed"                                            |
-| Scheduled delivery lost (deploy mid-retry) | Cron sweeper re-schedules stale `pending` and expired leases                                 | n/a (self-healing)                                                                 |
-| Concurrent deliveries of one event         | Lease (`claimForDelivery` mutation) + n8n de-duplication                                     | n/a                                                                                |
+| Failure                                        | What happens                                                                                                                                           | Where you see it                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| n8n down / 5xx / timeout / 429                 | Convex retries with exponential backoff + jitter (30 s → 2 h, 6 attempts), then dead-letters                                                           | Admin → Automation: queued count, _Failed deliveries_ with **Retry**               |
+| Bad signature / misconfigured URL (4xx)        | Not retried (retrying won't fix config); dead-lettered at once                                                                                         | Admin → Failed deliveries (`http_401`)                                             |
+| Recipient has no verified email                | Dead-lettered as _undeliverable_                                                                                                                       | Loan activity: "Lender has no verified email"                                      |
+| SMTP down                                      | n8n retries 3× (5 s apart), writes back `failed`, then fails the run → error workflow                                                                  | Loan activity ("Couldn't notify lender"), Admin → Failed n8n executions, ops email |
+| Write-back to Convex fails                     | HTTP node retries 4×, then the run fails → error workflow                                                                                              | Admin + ops email                                                                  |
+| Reminder failed                                | Recorded as `failed`; picked up again on the next run                                                                                                  | Loan activity "Overdue reminder failed"                                            |
+| Scheduled delivery lost (deploy mid-retry)     | Cron sweeper re-schedules stale `pending` and expired leases                                                                                           | n/a (self-healing)                                                                 |
+| Delivery worker dies mid-send (crash, timeout) | Its lease expires and the sweeper retries; every claim counts as an attempt, so at the limit it's dead-lettered (`worker_lost`), never retried forever | Admin → Failed deliveries                                                          |
+| Convex misconfigured (e.g. invalid `APP_URL`)  | A counted retry with backoff (`config_invalid`), then a dead letter                                                                                    | Admin → Failed deliveries, `outbox.*` logs                                         |
+| Anything the sender didn't anticipate          | Caught, logged as `outbox.send_failed`, and retried as `unexpected_error`                                                                              | Logs, then Admin if it persists                                                    |
+| Concurrent deliveries of one event             | Lease (`claimForDelivery` mutation) + n8n de-duplication                                                                                               | n/a                                                                                |
 
 ---
 
@@ -295,7 +318,7 @@ signed message:       `${t}.${METHOD}.${path}.${rawBody}`
 | User-controlled text is HTML-escaped in emails                                                                       | Prevents HTML injection through tool names and first names                                                                                                          |
 | Error workflow **redacts email addresses** before reporting                                                          | Error messages often echo payloads                                                                                                                                  |
 | n8n `saveDataSuccessExecution: none` + 7-day pruning of failed runs                                                  | Execution logs would otherwise keep every recipient email indefinitely                                                                                              |
-| Structured logs with ids/enums only (`convex/lib/log.ts`)                                                            | No PII or secrets in log pipelines                                                                                                                                  |
+| Structured logs with ids/enums only, plus a redaction backstop (`convex/lib/log.ts`)                                 | No PII or secrets in log pipelines, even from a careless call: personal-data keys are redacted and stray email addresses masked                                     |
 | Only **verified** emails are stored                                                                                  | Notifications can't be pointed at someone else's inbox                                                                                                              |
 | **Rate limits** (`@convex-dev/rate-limiter`) on requests, decisions, listing writes                                  | Without them, request/cancel loops could flood a neighbour's inbox _through our own n8n pipeline_ (email-bombing)                                                   |
 | Input length limits + whitespace normalisation server-side                                                           | Forms mirror the limits only for UX                                                                                                                                 |
@@ -353,15 +376,16 @@ pnpm verify   # prettier · eslint · tsc · vitest · n8n guard
 pnpm build    # production build
 ```
 
-The 119 tests run in ~0.5 s: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
+The 136 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
 
 - **Authorization:** anonymous access rejected; users can't edit, delete, approve, decline or mark returned on resources they don't own; admins can't edit others' listings or decide on others' requests; non-admins rejected from every admin function; a revoked admin loses access on the very next call; profile sync can't escalate privileges; strangers get `NOT_FOUND` for others' loans.
 - **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description.
 - **Loan rules:** past, reversed, too-long and too-far-ahead periods (including the day-90 boundary); overlap is inclusive; the state machine allows no illegal transitions (an approved loan can't be withdrawn or declined); auto-decline of conflicting requests; delete is blocked while a loan is outstanding and declines waiting requests; a deleted listing can't be requested; passed dates can be declined but not approved; an early return frees the remaining dates; a late loan holds the tool until it's returned; notes are tidied and capped; the open-request cap.
 - **Moderation and delivery:** an admin removal keeps a loan already under way closable; a removal needs a reason; an event for someone without an email is never sent and shows as undeliverable on the loan.
 - **Client helpers:** the date picker's conversions round-trip every day for three years (leap day included) without slipping across time zones; date and relative-time formatting.
-- **Outbox:** the payload is signed and its signature verifies; retries and backoff on 5xx; dead letter after max attempts; immediate dead letter on 401; no double send; admin retry.
-- **HTTP endpoints:** unsigned, wrong-secret and replayed (stale) requests are rejected; malformed payloads get `422` without details; reminder idempotency, including no downgrade and the upgrade path; notification and failure idempotency.
+- **Outbox:** the payload is signed and its signature verifies; retries and backoff on 5xx; dead letter after max attempts; immediate dead letter on 401; no double send; admin retry; bad configuration is a counted retry, not an endless loop; a worker that keeps dying is dead-lettered at the limit; a live lease is never taken over.
+- **HTTP endpoints:** unsigned, wrong-secret and replayed (stale) requests are rejected; malformed payloads get `422` and malformed JSON `400`, without details; a body over the limit in bytes is refused even when short in characters; reminder idempotency, including no downgrade and the upgrade path; notification and failure idempotency; request ids are echoed or minted, and every request is logged with its status and duration, never its body.
+- **Logging and error reporting:** fields naming personal data or secrets are redacted and stray email addresses masked; errors are logged by class and code, never message; the client reports only unexpected errors, as one line without the message, with the reference that matches the server log.
 - **Signatures:** known-answer vector vs `openssl`; tampered body, path or method; rotation; malformed headers; constant-time comparison.
 - **Platform:** queries only see a new day when the clock ticks, then update reactively; time-zone handling; rate-limit bursts and refill; validation failures don't spend tokens.
 
@@ -386,10 +410,13 @@ convex/
                        rate limits, return validators (views), errors, logging
   *.test.ts            convex-test suites
 src/
-  app/                 routes: / (public), (app)/board|listings|requests|incoming|admin
+  app/                 routes: / (public), (app)/board|listings|requests|incoming|admin;
+                       error.tsx, global-error.tsx
   features/            board, tools, loans, admin views and dialogs
-  components/          app shell, UI primitives (native <dialog>), icons
-  lib/                 formatting, mutation helper with toasts, env
+  components/          app shell, UI primitives (native <dialog>), icons, error panel
+  lib/                 formatting, mutation helper with toasts, error reporting, env
+  instrumentation.ts   server error logging (onRequestError)
+  instrumentation-client.ts  uncaught browser errors → reportError
   proxy.ts             Clerk middleware + CSP (Next 16 "proxy")
 n8n/
   workflows/           exported workflow JSON (sanitised)
@@ -435,7 +462,7 @@ docker-compose.yml     n8n + Mailpit
 
 **Reliability and observability**
 
-- Convex log streams → Datadog (or Axiom). Sentry on the client and in Convex. Alerts on dead-letter count > 0, oldest pending event > 10 min, and an n8n failure rate threshold.
+- Convex log streams → Datadog (or Axiom). Sentry behind `reportError` on the client and in Convex. Alerts on dead-letter count > 0, oldest pending event > 10 min, `authz.denied` and `rate_limit.hit` spikes, and an n8n failure rate threshold. Pass n8n's execution id as `x-request-id` so one execution reads as one trace.
 - Synthetic check: a heartbeat event through the whole pipeline every 15 minutes.
 - Use Workpool for outbound concurrency limits. Paginate the board, loans and admin lists (`.paginate`) and denormalise availability onto tools for large boards.
 - Playwright E2E against a preview deployment with Clerk testing tokens, and axe accessibility checks.

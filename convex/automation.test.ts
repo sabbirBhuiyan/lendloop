@@ -368,4 +368,153 @@ describe('delivery edge cases', () => {
       'notification_undeliverable',
     ]);
   });
+
+  it('bad configuration is a counted retry, not a loop the sweep repeats forever', async () => {
+    const { t, outboxId } = await withRequest();
+    const calls = stubFetch(200);
+    process.env.APP_URL = 'not a url';
+
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(calls).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'pending',
+      attempts: 1,
+      lastError: 'config_invalid',
+    });
+  });
+
+  it('a worker that keeps dying mid-delivery is dead-lettered at the attempt limit', async () => {
+    const { t, outboxId, loanId } = await withRequest();
+    const calls = stubFetch(200);
+    // Claimed MAX_ATTEMPTS times, never reported back, lease long expired.
+    await t.run((ctx) =>
+      ctx.db.patch('outbox', outboxId, {
+        status: 'delivering',
+        attempts: MAX_ATTEMPTS,
+        leaseExpiresAt: Date.now() - 1,
+      }),
+    );
+
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(calls).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'dead',
+      lastError: 'worker_lost',
+    });
+    const activity = await t.run((ctx) =>
+      ctx.db
+        .query('activity')
+        .withIndex('by_loan', (q) => q.eq('loanId', loanId))
+        .collect(),
+    );
+    expect(activity.map((row) => row.kind)).toEqual(['notification_failed']);
+  });
+
+  it('a live lease is never taken over by a second worker', async () => {
+    const { t, outboxId } = await withRequest();
+    const calls = stubFetch(200);
+    await t.run((ctx) =>
+      ctx.db.patch('outbox', outboxId, {
+        status: 'delivering',
+        attempts: 1,
+        leaseExpiresAt: Date.now() + 30_000,
+      }),
+    );
+    await t.action(internal.outbox.deliver, { outboxId });
+    expect(calls).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get('outbox', outboxId))).toMatchObject({
+      status: 'delivering',
+      attempts: 1,
+    });
+  });
+});
+
+describe('HTTP request tracing and limits', () => {
+  it('echoes a well-formed request id and mints one otherwise', async () => {
+    const { t } = await withRequest();
+    const echoed = await t.fetch('/n8n/overdue-loans', {
+      method: 'GET',
+      headers: { 'x-request-id': 'n8n-exec-4821' },
+    });
+    expect(echoed.headers.get('x-request-id')).toBe('n8n-exec-4821');
+
+    const minted = await t.fetch('/n8n/overdue-loans', {
+      method: 'GET',
+      headers: { 'x-request-id': 'bad id <script>' },
+    });
+    expect(minted.headers.get('x-request-id')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+  });
+
+  it('logs every request with its outcome and duration, never the body', async () => {
+    const { t, outboxId } = await withRequest();
+    const lines: string[] = [];
+    for (const level of ['log', 'warn', 'error'] as const) {
+      vi.spyOn(console, level).mockImplementation((line: unknown) => {
+        lines.push(String(line));
+      });
+    }
+    await signedFetch(t, 'POST', '/n8n/notifications', {
+      eventId: `evt_${outboxId}`,
+      status: 'sent',
+      channel: 'email',
+    });
+    await t.fetch('/n8n/notifications', { method: 'POST', body: '{}' });
+
+    const events = lines
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((entry) => String(entry.event).startsWith('http.'));
+    expect(events).toEqual([
+      expect.objectContaining({
+        event: 'http.request',
+        endpoint: 'notifications',
+        status: 200,
+        durationMs: expect.any(Number),
+        requestId: expect.any(String),
+      }),
+      expect.objectContaining({
+        event: 'http.request_rejected',
+        level: 'warn',
+        status: 401,
+        code: 'invalid_signature',
+      }),
+    ]);
+    // The payload's event id never reaches a log line.
+    expect(lines.join('\n')).not.toContain('evt_');
+  });
+
+  it('rejects a body that is too large in bytes even when short in characters', async () => {
+    const { t } = await withRequest();
+    // 6,000 three-byte characters: 18 KB on the wire, 6,000 in .length.
+    const response = await signedFetch(t, 'POST', '/n8n/workflow-failures', {
+      executionId: '1',
+      workflowName: 'x',
+      message: '€'.repeat(6_000),
+    });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      error: { code: 'payload_too_large' },
+    });
+  });
+
+  it('answers malformed JSON with a bare code', async () => {
+    const { t } = await withRequest();
+    const body = '{"eventId": ';
+    const signature = await signRequest({
+      secret: TEST_SECRETS.N8N_TO_LENDLOOP_SECRET,
+      method: 'POST',
+      path: '/n8n/notifications',
+      body,
+      timestamp: Math.floor(Date.now() / 1000),
+    });
+    const response = await t.fetch('/n8n/notifications', {
+      method: 'POST',
+      headers: { [SIGNATURE_HEADER]: signature },
+      body,
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: 'invalid_json' } });
+  });
 });

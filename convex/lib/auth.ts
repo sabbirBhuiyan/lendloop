@@ -14,6 +14,7 @@ import {
   type QueryCtx,
 } from '../_generated/server';
 import { appError } from './errors';
+import { log } from './log';
 import { isAdmin } from './policy';
 
 export type Viewer = Doc<'users'>;
@@ -64,6 +65,9 @@ export async function requireViewer(
 async function requireAdmin(ctx: QueryCtx | MutationCtx): Promise<Viewer> {
   const viewer = await requireViewer(ctx);
   if (!isAdmin(viewer)) {
+    // A signed-in user reaching an admin function is worth seeing: the UI
+    // never offers one, so it is a stale tab or someone probing.
+    log.warn('authz.denied', { userId: viewer._id, required: 'admin' });
     throw appError('FORBIDDEN', 'This action requires an administrator.');
   }
   return viewer;

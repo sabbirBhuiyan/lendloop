@@ -2,6 +2,7 @@ import { internal } from '../_generated/api';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import type { LoanEventType } from './domain';
+import { log } from './log';
 import type { Party } from './validators';
 
 /** Who needs to hear about each event. */
@@ -36,6 +37,8 @@ export async function enqueueLoanEvent(
     nextAttemptAt: now,
   });
   await ctx.scheduler.runAfter(0, internal.outbox.deliver, { outboxId });
+  // Every loan transition passes through here: one line per state change.
+  log.info('loan.event_queued', { type, loanId, outboxId });
   return outboxId;
 }
 

@@ -15,6 +15,7 @@ import {
 } from './lib/model';
 import { eventIdFor } from './lib/outbox';
 import { getConfig } from './lib/config';
+import { log } from './lib/log';
 
 function isOutboundConfigured(): boolean {
   try {
@@ -89,13 +90,16 @@ export const setTrustedLender = adminMutation({
     if (!user) throw appError('NOT_FOUND', 'User not found.');
     if (user.isTrustedLender === isTrusted) return;
     await ctx.db.patch('users', userId, { isTrustedLender: isTrusted });
+    const action = isTrusted
+      ? 'user.trusted_lender_granted'
+      : 'user.trusted_lender_revoked';
     await ctx.db.insert('auditLog', {
       actorId: ctx.viewer._id,
-      action: isTrusted
-        ? 'user.trusted_lender_granted'
-        : 'user.trusted_lender_revoked',
+      action,
       targetId: userId,
     });
+    // The reason stays in the audit table; logs get ids only.
+    log.info(`admin.${action}`, { actorId: ctx.viewer._id, targetId: userId });
   },
 });
 
@@ -122,6 +126,11 @@ export const removeTool = adminMutation({
       action: 'tool.removed_by_admin',
       targetId: toolId,
       reason: cleanedReason,
+    });
+    // The reason stays in the audit table; logs get ids only.
+    log.info('admin.tool.removed_by_admin', {
+      actorId: ctx.viewer._id,
+      targetId: toolId,
     });
   },
 });
@@ -198,6 +207,10 @@ export const retryDelivery = adminMutation({
     await ctx.db.insert('auditLog', {
       actorId: ctx.viewer._id,
       action: 'outbox.retried',
+      targetId: outboxId,
+    });
+    log.info('admin.outbox.retried', {
+      actorId: ctx.viewer._id,
       targetId: outboxId,
     });
   },

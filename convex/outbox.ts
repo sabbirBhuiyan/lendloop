@@ -9,7 +9,7 @@ import {
 } from './_generated/server';
 import { getConfig } from './lib/config';
 import type { LoanEventType } from './lib/domain';
-import { log } from './lib/log';
+import { errorFields, log } from './lib/log';
 import { eventIdFor } from './lib/outbox';
 import {
   EVENT_ID_HEADER,
@@ -58,6 +58,7 @@ type DeliveryOutcome = Infer<typeof outcomeValidator>;
 
 type Claim =
   | { status: 'skip' }
+  | { status: 'retry'; error: string }
   | { status: 'undeliverable'; error: string }
   | { status: 'ready'; payload: LoanEventPayload };
 
@@ -65,6 +66,14 @@ async function buildPayload(
   ctx: MutationCtx,
   event: Doc<'outbox'>,
 ): Promise<Claim> {
+  // Read config first: a throw here would roll back the claim, so the
+  // attempt would never be counted and the sweep would retry it forever.
+  let appUrl: string;
+  try {
+    appUrl = getConfig().APP_URL;
+  } catch {
+    return { status: 'retry', error: 'config_invalid' };
+  }
   const loan = await ctx.db.get('loans', event.loanId);
   if (!loan) return { status: 'undeliverable', error: 'loan_missing' };
   const recipientId =
@@ -94,7 +103,7 @@ async function buildPayload(
       },
       tool: { name: tool.name },
       period: { start: loan.startDate, end: loan.endDate },
-      actionUrl: new URL(path, getConfig().APP_URL).toString(),
+      actionUrl: new URL(path, appUrl).toString(),
     },
   };
 }
@@ -110,10 +119,24 @@ export const claimForDelivery = internalMutation({
     const event = await ctx.db.get('outbox', outboxId);
     if (!event) return { status: 'skip' };
     const now = Date.now();
-    const isClaimable =
-      event.status === 'pending' ||
-      (event.status === 'delivering' && (event.leaseExpiresAt ?? 0) < now);
+    const isLeaseExpired =
+      event.status === 'delivering' && (event.leaseExpiresAt ?? 0) < now;
+    const isClaimable = event.status === 'pending' || isLeaseExpired;
     if (!isClaimable) return { status: 'skip' };
+
+    // A worker that claimed the event and died without reporting (crash,
+    // timeout, deploy) leaves an expired lease. Each claim counts as an
+    // attempt, so this cannot loop forever: past the limit it dead-letters.
+    if (isLeaseExpired && event.attempts >= MAX_ATTEMPTS) {
+      await deadLetter(ctx, event, 'worker_lost', false);
+      log.error('outbox.dead_lettered', {
+        outboxId,
+        type: event.type,
+        attempt: event.attempts,
+        error: 'worker_lost',
+      });
+      return { status: 'skip' };
+    }
 
     await ctx.db.patch('outbox', outboxId, {
       status: 'delivering',
@@ -194,10 +217,21 @@ export const deliver = internalAction({
       outboxId,
     });
     if (claim.status === 'skip') return;
-    const outcome: DeliveryOutcome =
-      claim.status === 'ready'
-        ? await send(outboxId, claim.payload)
-        : { kind: 'undeliverable', error: claim.error };
+    let outcome: DeliveryOutcome;
+    if (claim.status === 'retry') {
+      outcome = { kind: 'retryable', error: claim.error };
+    } else if (claim.status === 'undeliverable') {
+      outcome = { kind: 'undeliverable', error: claim.error };
+    } else {
+      try {
+        outcome = await send(outboxId, claim.payload);
+      } catch (error: unknown) {
+        // Anything send() did not anticipate still ends in a recorded,
+        // counted attempt rather than an action that dies mid-lease.
+        log.error('outbox.send_failed', { outboxId, ...errorFields(error) });
+        outcome = { kind: 'retryable', error: 'unexpected_error' };
+      }
+    }
     await ctx.runMutation(internal.outbox.complete, { outboxId, outcome });
   },
 });
