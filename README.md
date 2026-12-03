@@ -6,12 +6,14 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 
 **Stack:** Next.js 16 (App Router, Cache Components) · Clerk (Core 3) · Convex · n8n 3.4 (self-hosted, Docker) · TypeScript (strict) · Tailwind CSS 4
 
-|                  |                                                                                                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                              |
-| Tests            | 99 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency |
-| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.            |
-| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.  |
+**Built by** [Sabbir Rahman Bhuiyan](https://sabbirbhuiyan.com), Full-Stack Software Engineer. [Portfolio](https://sabbirbhuiyan.com), [email](mailto:sabbir0806@gmail.com), [GitHub](https://github.com/sabbirBhuiyan), [LinkedIn](https://linkedin.com/in/sabbirbhuiyan08). More in [§12](#12-author).
+
+|                  |                                                                                                                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                |
+| Tests            | 119 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency |
+| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                              |
+| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                    |
 
 ---
 
@@ -28,6 +30,7 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 9. [Project structure](#9-project-structure)
 10. [Decisions and trade-offs](#10-decisions-and-trade-offs)
 11. [What I'd change for production](#11-what-id-change-for-production)
+12. [Author](#12-author)
 
 ---
 
@@ -309,12 +312,13 @@ A STRIDE-style threat model is in [`docs/threat-model.md`](docs/threat-model.md)
 
 **Next.js (`.env.local`)**, template in `.env.example`:
 
-| Variable                            | Required | Purpose                                         |
-| ----------------------------------- | -------- | ----------------------------------------------- |
-| `NEXT_PUBLIC_CONVEX_URL`            | ✅       | Convex client URL (written by `npx convex dev`) |
-| `CONVEX_DEPLOYMENT`                 | dev      | Used by the Convex CLI                          |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | ✅       | Clerk browser key                               |
-| `CLERK_SECRET_KEY`                  | ✅       | Clerk server key (server-only, never bundled)   |
+| Variable                            | Required | Purpose                                                                                                                   |
+| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CONVEX_URL`            | ✅       | Convex client URL (written by `npx convex dev`)                                                                           |
+| `CONVEX_DEPLOYMENT`                 | dev      | Used by the Convex CLI                                                                                                    |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | ✅       | Clerk browser key                                                                                                         |
+| `CLERK_SECRET_KEY`                  | ✅       | Clerk server key (server-only, never bundled)                                                                             |
+| `NEXT_PUBLIC_SITE_URL`              | prod     | Public origin for canonical URLs, the sitemap and link previews. Falls back to Vercel's production domain, then localhost |
 
 **Convex deployment** (`npx convex env set`). Declared and typed in `convex/convex.config.ts`, so a deploy fails if a required one is missing. Format checks are in `convex/lib/config.ts`.
 
@@ -349,11 +353,13 @@ pnpm verify   # prettier · eslint · tsc · vitest · n8n guard
 pnpm build    # production build
 ```
 
-The 99 tests run in ~0.4 s against an in-memory Convex (`convex-test`, edge runtime). They cover:
+The 119 tests run in ~0.5 s: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
 
 - **Authorization:** anonymous access rejected; users can't edit, delete, approve, decline or mark returned on resources they don't own; admins can't edit others' listings or decide on others' requests; non-admins rejected from every admin function; a revoked admin loses access on the very next call; profile sync can't escalate privileges; strangers get `NOT_FOUND` for others' loans.
 - **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description.
-- **Loan rules:** past, reversed, too-long and too-far-ahead periods; overlap is inclusive; the state machine allows no illegal transitions; auto-decline of conflicting requests; delete is blocked while a loan is outstanding.
+- **Loan rules:** past, reversed, too-long and too-far-ahead periods (including the day-90 boundary); overlap is inclusive; the state machine allows no illegal transitions (an approved loan can't be withdrawn or declined); auto-decline of conflicting requests; delete is blocked while a loan is outstanding and declines waiting requests; a deleted listing can't be requested; passed dates can be declined but not approved; an early return frees the remaining dates; a late loan holds the tool until it's returned; notes are tidied and capped; the open-request cap.
+- **Moderation and delivery:** an admin removal keeps a loan already under way closable; a removal needs a reason; an event for someone without an email is never sent and shows as undeliverable on the loan.
+- **Client helpers:** the date picker's conversions round-trip every day for three years (leap day included) without slipping across time zones; date and relative-time formatting.
 - **Outbox:** the payload is signed and its signature verifies; retries and backoff on 5xx; dead letter after max attempts; immediate dead letter on 401; no double send; admin retry.
 - **HTTP endpoints:** unsigned, wrong-secret and replayed (stale) requests are rejected; malformed payloads get `422` without details; reminder idempotency, including no downgrade and the upgrade path; notification and failure idempotency.
 - **Signatures:** known-answer vector vs `openssl`; tampered body, path or method; rotation; malformed headers; constant-time comparison.
@@ -405,6 +411,8 @@ docker-compose.yml     n8n + Mailpit
 - **Mailpit instead of a real provider.** Reviewers see real emails with zero accounts and no risk of emailing real people. Swapping in a real provider takes 4 env vars.
 - **A working-records look instead of a SaaS template.** Warm manila paper, Red Hat Display/Text with Red Hat Mono for dates, ruled tables and state chips (green is in, an outline is out, tangerine needs a hand). Every colour, face, radius and duration is a token (`src/app/tokens.css`). The hero map is generated on the server from a height field (marching-squares contours, a hedge, a stream), so it costs no client JavaScript. It deliberately carries no pins: LendLoop stores no locations.
 - **Native `<dialog>` instead of a component library.** The browser provides focus trap, Escape handling and an inert background. There are few dependencies and nothing hand-rolled to get wrong.
+- **A late loan holds the tool until it's marked returned.** A loan's booked dates alone would let a tool that never came back be requested and approved for today. So an approved, unreturned loan past its end date counts as occupying the tool through today: requests from tomorrow are fine, and approval waits for the return. The board says "Not back yet" (tangerine only for the owner, who has to chase it).
+- **One date-picker dependency.** The request dialog uses `react-day-picker` for an accessible range grid (keyboard, screen-reader labels), styled entirely with the app's tokens. Booked days are struck through and a range can't span them. Its "today" comes from the server's clock (`clock.today`), so a browser in another time zone can't pick a day the server calls past. Other choices are shown as chips (radio inputs), not dropdowns.
 - **Out of scope by choice:** pagination beyond bounded lists (200 board items, 100 loans per view), image uploads, in-app messaging.
 
 ---
@@ -435,6 +443,21 @@ docker-compose.yml     n8n + Mailpit
 **Product**
 
 - Pickup/return handshake (borrower marks "returned", lender confirms), in-app messaging, photos, deposits, ratings feeding Trusted Lender automatically.
+
+---
+
+## 12. Author
+
+**Sabbir Rahman Bhuiyan**, Full-Stack Software Engineer and AI Developer. Based in Dhaka, Bangladesh (GMT+6).
+
+|           |                                                                            |
+| --------- | -------------------------------------------------------------------------- |
+| Portfolio | [sabbirbhuiyan.com](https://sabbirbhuiyan.com)                             |
+| Email     | [sabbir0806@gmail.com](mailto:sabbir0806@gmail.com)                        |
+| GitHub    | [github.com/sabbirBhuiyan](https://github.com/sabbirBhuiyan)               |
+| LinkedIn  | [linkedin.com/in/sabbirbhuiyan08](https://linkedin.com/in/sabbirbhuiyan08) |
+
+Questions about any decision in this repo are welcome by email.
 
 ---
 
