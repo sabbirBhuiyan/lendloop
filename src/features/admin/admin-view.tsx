@@ -2,8 +2,8 @@
 
 import { api } from '@convex/_generated/api';
 import { useMutation, useQuery } from 'convex/react';
-import { BadgeCheck, RotateCw } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { BadgeCheck, BadgeX, RotateCw } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import {
   Button,
@@ -20,6 +20,8 @@ import {
 } from '@/features/loans/loan-card';
 import { timeAgo } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
+
+import { TrustDialog, type TrustChange } from './trust-dialog';
 
 /**
  * Admin console. The role check here only avoids rendering a page that
@@ -290,8 +292,7 @@ function AllLoans() {
 
 function Users() {
   const users = useQuery(api.admin.listUsers);
-  const setTrusted = useMutation(api.admin.setTrustedLender);
-  const { perform, isPending } = usePerform();
+  const [change, setChange] = useState<TrustChange | null>(null);
   if (!users) return <SkeletonRows rows={2} />;
   return (
     <Section id="users-heading" title="Neighbours and trusted lenders">
@@ -337,20 +338,28 @@ function Users() {
                 </td>
                 <td className="text-right max-md:text-left">
                   <Button
-                    variant={user.isTrustedLender ? 'quiet' : 'secondary'}
-                    isPending={isPending(user._id)}
                     onClick={() =>
-                      perform(user._id, () =>
-                        setTrusted({
-                          userId: user._id,
-                          isTrusted: !user.isTrustedLender,
-                        }),
-                      )
+                      setChange({
+                        userId: user._id,
+                        name: user.displayName,
+                        isTrusted: !user.isTrustedLender,
+                      })
                     }
                   >
-                    {user.isTrustedLender
-                      ? 'Revoke trusted'
-                      : 'Mark trusted lender'}
+                    {user.isTrustedLender ? (
+                      <>
+                        <BadgeX className="size-3.5" aria-hidden /> Revoke trust
+                      </>
+                    ) : (
+                      <>
+                        <BadgeCheck className="size-3.5" aria-hidden /> Mark
+                        trusted
+                      </>
+                    )}
+                    {/* Every row has this button; say whose it is. */}
+                    <span className="visually-hidden">
+                      , {user.displayName}
+                    </span>
                   </Button>
                 </td>
               </tr>
@@ -358,6 +367,7 @@ function Users() {
           </tbody>
         </table>
       </div>
+      <TrustDialog change={change} onClose={() => setChange(null)} />
     </Section>
   );
 }

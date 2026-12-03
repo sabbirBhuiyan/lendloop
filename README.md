@@ -11,7 +11,7 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 |                  |                                                                                                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                               |
-| Tests            | 136 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction |
+| Tests            | 137 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction |
 | Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                    |
 | n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                             |
 | Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                   |
@@ -98,7 +98,7 @@ pnpm dev                  # http://localhost:3000
    ```bash
    npx convex run users:setRole '{"email":"<your email>","role":"admin"}'
    ```
-   The **Admin** tab shows all loans, Trusted Lender toggles, moderation with an audited reason, the audit log, and **automation health**: queued and failed deliveries with a _Retry_ button, and failed n8n runs reported by the error workflow.
+   The **Admin** tab shows all loans, Trusted Lender grants and revokes (each with an optional reason for the audit log), moderation with a required, audited reason, the audit log, and **automation health**: queued and failed deliveries with a _Retry_ button, and failed n8n runs reported by the error workflow.
 5. Chaos test: `docker compose --env-file n8n/.env stop mailpit`, then make a request. n8n retries 3 times, writes back `failed`, and the loan shows _"Couldn't notify lender"_. The error workflow reports the failed run to the Admin page. `docker compose --env-file n8n/.env start mailpit` restores it.
 
 ---
@@ -378,7 +378,7 @@ pnpm verify   # prettier · eslint · tsc · vitest · n8n guard
 pnpm build    # production build
 ```
 
-The 136 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
+The 137 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
 
 - **Authorization:** anonymous access rejected; users can't edit, delete, approve, decline or mark returned on resources they don't own; admins can't edit others' listings or decide on others' requests; non-admins rejected from every admin function; a revoked admin loses access on the very next call; profile sync can't escalate privileges; strangers get `NOT_FOUND` for others' loans.
 - **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description.

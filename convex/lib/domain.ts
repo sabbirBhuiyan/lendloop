@@ -89,6 +89,7 @@ export const LIMITS = {
   requestNoteMax: 280,
   removalReasonMin: 5,
   removalReasonMax: 200,
+  trustReasonMax: 200,
   maxLoanDays: 30,
   maxAdvanceDays: 90,
   maxActiveListingsPerUser: 50,

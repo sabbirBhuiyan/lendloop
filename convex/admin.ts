@@ -84,8 +84,17 @@ export const listUsers = adminQuery({
 });
 
 export const setTrustedLender = adminMutation({
-  args: { userId: v.id('users'), isTrusted: v.boolean() },
-  handler: async (ctx, { userId, isTrusted }) => {
+  args: {
+    userId: v.id('users'),
+    isTrusted: v.boolean(),
+    /** Optional, for the audit log: why the badge was given or taken. */
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, { userId, isTrusted, reason }) => {
+    const cleanedReason =
+      reason === undefined
+        ? ''
+        : cleanText(reason, 'Reason', { max: LIMITS.trustReasonMax });
     const user = await ctx.db.get('users', userId);
     if (!user) throw appError('NOT_FOUND', 'User not found.');
     if (user.isTrustedLender === isTrusted) return;
@@ -97,6 +106,7 @@ export const setTrustedLender = adminMutation({
       actorId: ctx.viewer._id,
       action,
       targetId: userId,
+      ...(cleanedReason ? { reason: cleanedReason } : {}),
     });
     // The reason stays in the audit table; logs get ids only.
     log.info(`admin.${action}`, { actorId: ctx.viewer._id, targetId: userId });

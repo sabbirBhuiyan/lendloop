@@ -114,6 +114,55 @@ describe('moderation', () => {
     expect(board[0]?.owner.isTrustedLender).toBe(true);
   });
 
+  it('audits why a Trusted Lender badge was given or taken, when told', async () => {
+    const t = newTest();
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    const maya = await createPerson(t, 'Maya');
+    const sam = await createPerson(t, 'Sam');
+
+    await expect(
+      admin.as.mutation(api.admin.setTrustedLender, {
+        userId: maya.id,
+        isTrusted: true,
+        reason: 'x'.repeat(201),
+      }),
+    ).rejects.toThrow(/at most 200/);
+    await admin.as.mutation(api.admin.setTrustedLender, {
+      userId: maya.id,
+      isTrusted: true,
+      reason: '  Lent   reliably since spring ',
+    });
+    await admin.as.mutation(api.admin.setTrustedLender, {
+      userId: maya.id,
+      isTrusted: false,
+    });
+    // A reason of only spaces is no reason.
+    await admin.as.mutation(api.admin.setTrustedLender, {
+      userId: sam.id,
+      isTrusted: true,
+      reason: '   ',
+    });
+
+    const audit = await t.run((ctx) =>
+      ctx.db.query('auditLog').order('asc').collect(),
+    );
+    expect(audit.map(({ action, reason }) => ({ action, reason }))).toEqual([
+      {
+        action: 'user.trusted_lender_granted',
+        reason: 'Lent reliably since spring',
+      },
+      { action: 'user.trusted_lender_revoked', reason: undefined },
+      { action: 'user.trusted_lender_granted', reason: undefined },
+    ]);
+    // The admin view shows it.
+    const entries = await admin.as.query(api.admin.auditLog, {});
+    expect(entries.map((entry) => entry.reason)).toEqual([
+      null,
+      null,
+      'Lent reliably since spring',
+    ]);
+  });
+
   it('views all loans', async () => {
     const t = newTest();
     const admin = await createPerson(t, 'Ada', { role: 'admin' });
