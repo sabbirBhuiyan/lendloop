@@ -9,10 +9,18 @@ import {
   useMutation,
   useQuery,
 } from 'convex/react';
-import { BadgeCheck } from 'lucide-react';
+import {
+  BadgeCheck,
+  Inbox,
+  LayoutGrid,
+  Package,
+  Send,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { appErrorOf, reportError } from '@/lib/report-error';
 
@@ -21,21 +29,35 @@ import { Logo } from './logo';
 import { PillMarker, usePillMarker } from './ui/pill-marker';
 import { Button, Chip, EmptyState, SkeletonRows, cx } from './ui/primitives';
 
-const NAV = [
-  { href: '/board', label: 'Board' },
-  { href: '/listings', label: 'My listings' },
-  { href: '/requests', label: 'My requests' },
-  { href: '/incoming', label: 'Incoming' },
-] as const;
+type NavItem = {
+  href: string;
+  label: string;
+  /** The tab bar's label, where the full one won't fit a phone. */
+  short: string;
+  icon: LucideIcon;
+};
+
+const NAV: readonly NavItem[] = [
+  { href: '/board', label: 'Board', short: 'Board', icon: LayoutGrid },
+  { href: '/listings', label: 'My listings', short: 'Listings', icon: Package },
+  { href: '/requests', label: 'My requests', short: 'Requests', icon: Send },
+  { href: '/incoming', label: 'Incoming', short: 'Incoming', icon: Inbox },
+];
+const ADMIN: NavItem = {
+  href: '/admin',
+  label: 'Admin',
+  short: 'Admin',
+  icon: ShieldCheck,
+};
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col">
+    <div className="app-shell flex min-h-full flex-1 flex-col">
       <header className="border-ink bg-paper sticky top-0 z-[var(--z-sticky-nav)] border-b">
-        <div className="container flex h-16 items-center gap-3 sm:gap-6">
-          <Logo isCompactOnMobile />
+        <div className="container flex h-16 items-center gap-6">
+          <Logo />
           <Authenticated>
-            <Nav />
+            <TopNav />
             <div className="ml-auto flex items-center gap-3">
               <ViewerChips />
               <UserButton />
@@ -54,42 +76,52 @@ export function AppShell({ children }: { children: ReactNode }) {
           <EnsureUser>{children}</EnsureUser>
         </Authenticated>
       </main>
+      <Authenticated>
+        <TabBar />
+      </Authenticated>
       <ConnectionNotice />
     </div>
   );
 }
 
-function Nav() {
+/** The signed-in destinations, the current one, and requests waiting on me. */
+function useNav() {
   const pathname = usePathname();
   const me = useQuery(api.users.me);
-  const items =
-    me?.role === 'admin' ? [...NAV, { href: '/admin', label: 'Admin' }] : NAV;
+  // Only once the account row exists: before that the query would refuse.
+  const incoming = useQuery(api.loans.listIncoming, me ? {} : 'skip');
+  const waiting =
+    incoming?.filter((loan) => loan.status === 'requested').length ?? 0;
+  const items = me?.role === 'admin' ? [...NAV, ADMIN] : NAV;
+  const isCurrent = (item: NavItem) => pathname.startsWith(item.href);
+  return { pathname, items, isCurrent, waiting };
+}
+
+/** Tablet and up: tabs in the header, next to the logo. */
+function TopNav() {
+  const { pathname, items, isCurrent, waiting } = useNav();
   const navRef = usePillMarker<HTMLElement>(`${pathname}:${items.length}`);
   return (
     <nav
       ref={navRef}
       aria-label="Main"
-      className="scroll-row relative -mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-1"
+      className="scroll-row relative -mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-1 max-md:hidden"
     >
       <PillMarker />
       {items.map((item) => {
-        const isActive = pathname.startsWith(item.href);
+        const isActive = isCurrent(item);
         return (
           <Link
             key={item.href}
             href={item.href}
             aria-current={isActive ? 'page' : undefined}
-            // On a phone the tab row scrolls; keep the current tab in view.
-            ref={(node) => {
-              if (isActive)
-                node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }}
             className={cx(
-              'pill-tab relative inline-flex min-h-10 items-center rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)]',
+              'pill-tab relative inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)]',
               !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
             )}
           >
             {item.label}
+            {item.href === '/incoming' ? <Waiting count={waiting} /> : null}
           </Link>
         );
       })}
@@ -97,18 +129,75 @@ function Nav() {
   );
 }
 
+/**
+ * Phones: the destinations move to a bar at the bottom, in thumb reach, each
+ * with an icon and a short label. The current one gets the same tangerine
+ * pill as the header tabs, behind its icon, and it slides between tabs.
+ */
+function TabBar() {
+  const { pathname, items, isCurrent, waiting } = useNav();
+  const rowRef = usePillMarker<HTMLDivElement>(
+    `${pathname}:${items.length}`,
+    '.tab-bar-icon',
+  );
+  return (
+    <nav aria-label="Main" className="tab-bar md:hidden">
+      <div
+        ref={rowRef}
+        className="tab-bar-row"
+        style={{ '--tabs': items.length } as CSSProperties}
+      >
+        <PillMarker />
+        {items.map((item) => {
+          const isActive = isCurrent(item);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              className="tab-bar-item"
+            >
+              <span className="tab-bar-icon">
+                <Icon className="size-5" strokeWidth={1.75} aria-hidden />
+                {item.href === '/incoming' ? (
+                  <Waiting count={waiting} isBadge />
+                ) : null}
+              </span>
+              <span className="tab-bar-label">{item.short}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/** How many requests wait for my answer; nothing when none do. */
+function Waiting({
+  count,
+  isBadge = false,
+}: {
+  count: number;
+  isBadge?: boolean;
+}) {
+  if (count === 0) return null;
+  return (
+    <span className={isBadge ? 'tab-bar-badge num' : 'nav-count num'}>
+      {count > 9 ? '9+' : count}
+      <span className="visually-hidden"> waiting</span>
+    </span>
+  );
+}
+
 function ViewerChips() {
   const me = useQuery(api.users.me);
-  if (!me) return null;
+  if (!me?.isTrustedLender) return null;
+  // Admin needs no chip: the Admin tab says it. Wide screens only.
   return (
-    <div className="hidden items-center gap-2 md:flex">
-      {me.isTrustedLender ? (
-        <Chip tone="in">
-          <BadgeCheck className="size-3.5" aria-hidden /> Trusted lender
-        </Chip>
-      ) : null}
-      {me.role === 'admin' ? <Chip tone="ink">Admin</Chip> : null}
-    </div>
+    <Chip tone="in" className="max-lg:hidden">
+      <BadgeCheck className="size-3.5" aria-hidden /> Trusted lender
+    </Chip>
   );
 }
 

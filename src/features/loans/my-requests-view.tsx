@@ -92,7 +92,7 @@ export function MyRequestsView() {
                       </p>
                     ) : null}
                   </td>
-                  <td data-label="Updates">
+                  <td data-label="Updates" data-wide>
                     <ActivityList items={loan.activity} />
                   </td>
                   <td className="text-right max-md:text-left">

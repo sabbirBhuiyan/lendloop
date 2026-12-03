@@ -69,6 +69,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: '#f5f1ea',
   colorScheme: 'light',
+  // Android: the on-screen keyboard shrinks the page instead of covering it,
+  // so a bottom sheet and its buttons ride up above it. iOS ignores this;
+  // the dialog handles it there (see useKeyboardInset).
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -85,6 +89,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         </ClerkProvider>
         <Toaster
           position="bottom-right"
+          // Above the phone tab bar when there is one (see globals.css).
+          offset={{ bottom: 'calc(var(--bottom-chrome, 0px) + 24px)' }}
+          mobileOffset={{ bottom: 'calc(var(--bottom-chrome, 0px) + 16px)' }}
           closeButton
           toastOptions={{
             style: {

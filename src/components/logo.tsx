@@ -27,11 +27,7 @@ export function LogoMark({ className = 'size-8' }: { className?: string }) {
   );
 }
 
-export function Logo({
-  isCompactOnMobile = false,
-}: {
-  isCompactOnMobile?: boolean;
-}) {
+export function Logo() {
   return (
     <Link
       href="/"
@@ -39,9 +35,7 @@ export function Logo({
       className="font-display text-ink flex items-center gap-2.5 rounded-[var(--radius-pill)] text-xl font-semibold tracking-[-0.02em]"
     >
       <LogoMark />
-      <span className={isCompactOnMobile ? 'max-sm:sr-only' : undefined}>
-        LendLoop
-      </span>
+      <span>LendLoop</span>
     </Link>
   );
 }

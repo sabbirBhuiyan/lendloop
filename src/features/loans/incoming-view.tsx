@@ -174,7 +174,7 @@ function LoanTable({
               <td data-label="Status">
                 <LoanStatusChip loan={loan} />
               </td>
-              <td data-label="Updates">
+              <td data-label="Updates" data-wide>
                 <ActivityList items={loan.activity} />
               </td>
               <td className="text-right max-md:text-left">

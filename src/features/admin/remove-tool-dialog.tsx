@@ -61,7 +61,7 @@ export function RemoveToolDialog({
           />
         </Field>
         <FormError message={error} />
-        <div className="flex justify-end gap-2">
+        <div className="dialog-actions">
           <Button variant="quiet" onClick={close}>
             Keep listing
           </Button>

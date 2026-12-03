@@ -12,9 +12,14 @@ const ACTIVE = ':scope > [aria-current="page"], :scope > [aria-pressed="true"]';
  *
  * Usage: put the ref on a `relative` row, render <PillMarker /> as its first
  * child, and give each tab `pill-tab` plus aria-current or aria-pressed.
- * `activeKey` is anything that changes when the current tab does.
+ * `activeKey` is anything that changes when the current tab does. `part`
+ * narrows the marker to one element inside the current tab (the phone tab
+ * bar puts it behind the icon only).
  */
-export function usePillMarker<T extends HTMLElement>(activeKey: unknown) {
+export function usePillMarker<T extends HTMLElement>(
+  activeKey: unknown,
+  part?: string,
+) {
   const ref = useRef<T>(null);
 
   useLayoutEffect(() => {
@@ -22,26 +27,33 @@ export function usePillMarker<T extends HTMLElement>(activeKey: unknown) {
     if (!row) return;
 
     const place = () => {
-      const active = row.querySelector<HTMLElement>(ACTIVE);
+      const tab = row.querySelector<HTMLElement>(ACTIVE);
+      const active =
+        (part ? tab?.querySelector<HTMLElement>(part) : null) ?? tab;
       if (!active) {
         delete row.dataset.pill;
         return;
+      }
+      // Offsets up to the row; layout boxes, so transforms don't skew them.
+      let top = 0;
+      let left = 0;
+      for (
+        let node: HTMLElement | null = active;
+        node && node !== row;
+        node = node.offsetParent as HTMLElement | null
+      ) {
+        top += node.offsetTop;
+        left += node.offsetLeft;
       }
       const width = row.scrollWidth;
       const height = row.scrollHeight;
       const { style } = row;
       style.setProperty('--pill-track-w', `${width}px`);
       style.setProperty('--pill-track-h', `${height}px`);
-      style.setProperty('--pill-t', `${active.offsetTop}px`);
-      style.setProperty('--pill-l', `${active.offsetLeft}px`);
-      style.setProperty(
-        '--pill-r',
-        `${width - active.offsetLeft - active.offsetWidth}px`,
-      );
-      style.setProperty(
-        '--pill-b',
-        `${height - active.offsetTop - active.offsetHeight}px`,
-      );
+      style.setProperty('--pill-t', `${top}px`);
+      style.setProperty('--pill-l', `${left}px`);
+      style.setProperty('--pill-r', `${width - left - active.offsetWidth}px`);
+      style.setProperty('--pill-b', `${height - top - active.offsetHeight}px`);
       if (!row.dataset.pill) {
         // Appear in place first; slide only on later moves.
         row.dataset.pill = 'placed';
@@ -57,7 +69,7 @@ export function usePillMarker<T extends HTMLElement>(activeKey: unknown) {
     observer.observe(row);
     for (const tab of row.children) observer.observe(tab);
     return () => observer.disconnect();
-  }, [activeKey]);
+  }, [activeKey, part]);
 
   return ref;
 }

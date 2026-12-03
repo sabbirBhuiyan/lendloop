@@ -176,7 +176,7 @@ function RequestForm({
         />
       </Field>
       <FormError message={problem ?? error} />
-      <div className="flex justify-end gap-2">
+      <div className="dialog-actions">
         <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>

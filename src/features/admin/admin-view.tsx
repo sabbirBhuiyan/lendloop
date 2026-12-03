@@ -11,6 +11,7 @@ import {
   EmptyState,
   PageHeader,
   SkeletonRows,
+  cx,
 } from '@/components/ui/primitives';
 import {
   ActivityList,
@@ -81,15 +82,17 @@ function Figure({
   isAlert?: boolean;
 }) {
   return (
-    <div className="border-rule border-l px-5 py-4 first:border-l-0 max-sm:border-t max-sm:border-l-0 max-sm:first:border-t-0">
+    // Two by two until there's room for a row of four.
+    <div className="border-rule px-4 py-4 even:border-l nth-[n+3]:border-t sm:px-5 lg:border-t-0 lg:border-l lg:first:border-l-0">
       <dt className="text-sm">{label}</dt>
-      <dd className="mt-1 flex items-baseline gap-2">
+      <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
         <span
-          className={
+          className={cx(
+            'font-display text-2xl leading-tight font-semibold sm:text-3xl',
             isAlert
-              ? 'font-display bg-accent text-accent-ink rounded-[var(--radius-pill)] px-2 text-3xl font-semibold'
-              : 'font-display text-ink text-3xl font-semibold'
-          }
+              ? 'bg-accent text-accent-ink rounded-[var(--radius-pill)] px-2'
+              : 'text-ink',
+          )}
         >
           {value}
         </span>
@@ -114,7 +117,7 @@ function AutomationHealth() {
           and are retried; see the README section on n8n setup.
         </p>
       ) : null}
-      <dl className="sheet grid sm:grid-cols-4">
+      <dl className="sheet grid grid-cols-2 lg:grid-cols-4">
         <Figure
           label="Failed deliveries"
           value={String(health.counts.dead)}
@@ -215,7 +218,11 @@ function AutomationHealth() {
                   <td data-label="Failed node" className="text-sm">
                     {failure.failedNode ?? 'n/a'}
                   </td>
-                  <td data-label="Message" className="num text-sm break-all">
+                  <td
+                    data-label="Message"
+                    data-wide
+                    className="num text-sm break-all"
+                  >
                     {failure.message}
                   </td>
                   <td data-label="When" className="text-sm whitespace-nowrap">
@@ -268,7 +275,7 @@ function AllLoans() {
                       loan={{ ...loan, tool: null, activity: [] }}
                     />
                   </td>
-                  <td data-label="Latest automation">
+                  <td data-label="Latest automation" data-wide>
                     <ActivityList items={loan.activity.slice(0, 1)} />
                   </td>
                 </tr>
@@ -322,7 +329,7 @@ function Users() {
                     ) : null}
                   </span>
                 </td>
-                <td data-label="Email" className="text-sm break-all">
+                <td data-label="Email" data-wide className="text-sm break-all">
                   {user.email ?? 'no verified email'}
                 </td>
                 <td data-label="Listings" className="num">
@@ -389,7 +396,7 @@ function AuditLog() {
                   <td data-label="Action">
                     {AUDIT_LABEL[entry.action] ?? entry.action}
                   </td>
-                  <td data-label="Reason" className="text-sm">
+                  <td data-label="Reason" data-wide className="text-sm">
                     {entry.reason ?? 'n/a'}
                   </td>
                   <td data-label="When" className="text-sm whitespace-nowrap">

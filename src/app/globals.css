@@ -14,6 +14,10 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* Where scrollbars take up room (desktop browsers), keep that room
+       whether or not this page scrolls, so moving between a long page and
+       a short one doesn't nudge the header, the content or the tab bar. */
+    scrollbar-gutter: stable;
   }
   body {
     color: var(--color-muted);
@@ -66,6 +70,11 @@
   from {
     opacity: 0;
     transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
   }
 }
 @keyframes sheen {
@@ -304,8 +313,12 @@
   .ruled-table tbody tr:last-child td {
     border-bottom: 0;
   }
-  /* Under 48rem each row restacks as a labelled block. */
-  @media (max-width: 48rem) {
+  /*
+   * Under 48rem each row restacks as a labelled card: the first cell across
+   * the top, short values two to a line, long ones (data-wide) and the
+   * actions full width.
+   */
+  @media (width < 48rem) {
     .ruled-table thead {
       position: absolute;
       width: 1px;
@@ -320,8 +333,19 @@
       display: block;
     }
     .ruled-table tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-flow: row dense;
+      row-gap: var(--space-2xs);
       padding: var(--space-sm) 0;
       border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+    .ruled-table tbody td {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    .ruled-table tbody td[data-label]:not([data-wide]) {
+      grid-column: auto;
     }
     .ruled-table tbody tr:last-child {
       border-bottom: 0;
@@ -330,10 +354,14 @@
       padding: var(--space-2xs) var(--space-md);
       border-bottom: 0;
     }
+    /* The label is always the body face, even over a mono value. */
     .ruled-table td[data-label]::before {
       content: attr(data-label);
       display: block;
+      font-family: var(--font-body);
       font-size: var(--text-xs);
+      font-weight: 400;
+      word-spacing: normal;
       color: var(--color-muted);
     }
   }
@@ -469,6 +497,43 @@
     }
     .modal:not([open])::backdrop {
       opacity: 0;
+    }
+  }
+
+  /* A dialog's buttons. On a phone the dialog is a bottom sheet; this row
+     sticks to its bottom edge, buttons full width, clear of the home
+     indicator, however long the form above it scrolls. */
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+  @media (width < 40rem) {
+    .modal[open] {
+      animation-name: sheet-up;
+      animation-duration: var(--dur-long);
+    }
+    /* The dialog body drops its bottom padding when it holds this row (see
+       dialog.tsx). With padding there, browsers disagree on where a sticky
+       row stops, and Chrome pulled it up over the field above. */
+    .dialog-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: var(--z-raised);
+      margin: 0.75rem -1.5rem 0;
+      padding: 0.75rem 1.5rem calc(0.75rem + env(safe-area-inset-bottom));
+      border-top: var(--rule-hair) solid var(--color-rule);
+      background: var(--color-paper-2);
+    }
+    .dialog-actions > * {
+      flex: 1 1 0;
+    }
+  }
+  @supports (overlay: auto) {
+    @media (width < 40rem) {
+      .modal:not([open]) {
+        transform: translateY(2.5rem);
+      }
     }
   }
 
@@ -1199,6 +1264,122 @@
     }
     .connection-signal {
       margin-top: 0.3rem;
+    }
+  }
+}
+
+/*
+ * Phone tab bar: the signed-in destinations, pinned to the bottom edge in
+ * thumb reach and clear of the home indicator. Whatever else sits at the
+ * bottom (the page's last row, the connection notice, toasts) reads
+ * --bottom-chrome to stay above it.
+ */
+@media (width < 48rem) {
+  body:has(.tab-bar) {
+    --bottom-chrome: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@layer components {
+  .app-shell {
+    padding-bottom: var(--bottom-chrome, 0px);
+  }
+  .tab-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--z-sticky-nav);
+    padding: 0.375rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-ink);
+    background: var(--color-paper);
+    transition: translate var(--dur-short) var(--ease-out);
+  }
+  .tab-bar-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--tabs, 4), minmax(0, 1fr));
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+  .tab-bar-item {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.15rem;
+    min-height: 3.5rem;
+    border-radius: var(--radius-card);
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--dur-micro) var(--ease-out);
+  }
+  .tab-bar-item[aria-current='page'] {
+    color: var(--color-ink);
+    font-weight: 500;
+  }
+  .tab-bar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 2rem;
+    border-radius: var(--radius-pill);
+    transition: scale var(--dur-micro) var(--ease-out);
+  }
+  /* Before the marker has measured (or without script) the pill is painted
+     here; after, the marker slides to it. */
+  .tab-bar-item[aria-current='page'] .tab-bar-icon {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  [data-pill] > .tab-bar-item[aria-current='page'] .tab-bar-icon {
+    background: transparent;
+  }
+  .tab-bar-item:active .tab-bar-icon {
+    scale: 0.92;
+  }
+  @media (hover: hover) {
+    .tab-bar-item:hover {
+      color: var(--color-ink);
+    }
+  }
+  /* Clipped for the ellipsis, so the line box must hold the descenders
+     (the g in Listings) or they're cut off. */
+  .tab-bar-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
+  }
+  /* Requests waiting on me: a count on the Incoming tab. */
+  .tab-bar-badge,
+  .nav-count {
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding-inline: 0.3rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-align: center;
+  }
+  .tab-bar-badge {
+    position: absolute;
+    top: -0.3rem;
+    left: calc(50% + 0.35rem);
+    box-shadow: 0 0 0 2px var(--color-paper);
+    animation: pop var(--dur-short) var(--ease-out) backwards;
+  }
+  /* A phone keyboard covers the bottom half; the bar steps aside for it. */
+  @media (pointer: coarse) {
+    body:has(:is(input:not([type='checkbox'], [type='radio']), textarea):focus)
+      .tab-bar {
+      translate: 0 100%;
     }
   }
 }
