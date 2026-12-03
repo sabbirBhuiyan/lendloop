@@ -911,3 +911,294 @@
     box-shadow: inset 0 0 0 1px var(--color-rule);
   }
 }
+
+/*
+ * 404: a workshop shadow board. Each tool hangs from a peg over its painted
+ * outline; the one that's out leaves only the outline and a tag, which
+ * swings once as the page arrives and comes to rest.
+ */
+@keyframes tag-swing {
+  0% {
+    rotate: 22deg;
+  }
+  28% {
+    rotate: -14deg;
+  }
+  52% {
+    rotate: 3deg;
+  }
+  72% {
+    rotate: -9deg;
+  }
+  88% {
+    rotate: -4deg;
+  }
+  100% {
+    rotate: -6deg;
+  }
+}
+
+@layer components {
+  .shadow-board {
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    border: 1px solid var(--color-ink);
+    border-radius: var(--radius-card);
+    background-color: var(--color-paper-3);
+    /* Peg holes, on the same 24px pitch as the pegs themselves. */
+    background-image: radial-gradient(
+      circle,
+      color-mix(in oklch, var(--color-ink) 22%, transparent) 1.5px,
+      transparent 2px
+    );
+    background-size: 24px 24px;
+    background-position: 12px 12px;
+    box-shadow: var(--shadow-lift);
+  }
+  .shadow-board-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(1rem, 3vw, 2.25rem) clamp(0.75rem, 2.5vw, 2rem);
+  }
+  .shadow-slot {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    padding-top: 12px;
+    /* The tag is sized in slot units, so it keeps its share of the slot. */
+    container-type: inline-size;
+  }
+  /*
+   * A saw hangs by its handle, top right of its outline: that is where its
+   * peg and the tag go, so the blade and its teeth stay in view.
+   */
+  .shadow-slot[data-out] .peg,
+  .out-tag {
+    left: 70%;
+  }
+  .peg {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: var(--color-ink-2);
+    box-shadow: inset 0 1px 0
+      color-mix(in oklch, var(--color-paper) 30%, transparent);
+  }
+  .shadow-slot-art {
+    position: relative;
+    width: 100%;
+    max-width: 7.5rem;
+    aspect-ratio: 1;
+  }
+  .shadow-slot-art > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* A hung tool, lit from the top left: its shadow falls on the board. */
+  .shadow-tool {
+    color: var(--color-ink);
+    filter: drop-shadow(
+      3px 6px 4px color-mix(in oklch, var(--color-ink) 20%, transparent)
+    );
+  }
+  /* The empty slot: just where the tool should be, as a dashed outline. */
+  .shadow-trace {
+    color: var(--color-accent);
+    stroke-dasharray: 1.4 1.2;
+  }
+
+  /* The tag hangs from the empty slot's peg by a string. */
+  .out-tag {
+    position: absolute;
+    top: 5px;
+    z-index: var(--z-raised);
+    display: grid;
+    justify-items: center;
+    translate: -50% 0;
+    rotate: -6deg;
+    transform-origin: 50% 0;
+  }
+  .out-tag::before {
+    content: '';
+    width: 1px;
+    height: 16px;
+    background: var(--color-ink);
+  }
+  .out-tag-body {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: clamp(2px, 2.5cqi, 4px);
+    padding: clamp(15px, 12.5cqi, 19px) clamp(8px, 9cqi, 15px)
+      clamp(8px, 7cqi, 11px);
+    border: 1px solid var(--color-ink);
+    border-radius: 5px 5px 10px 10px;
+    background: var(--color-accent);
+    color: var(--color-ink);
+    box-shadow: 0 8px 18px -8px
+      color-mix(in oklch, var(--color-ink) 50%, transparent);
+  }
+  /* The tag's eyelet. */
+  .out-tag-body::before {
+    content: '';
+    position: absolute;
+    top: clamp(5px, 4cqi, 6px);
+    left: 50%;
+    width: clamp(7px, 6cqi, 9px);
+    aspect-ratio: 1;
+    translate: -50% 0;
+    border: 1px solid var(--color-ink);
+    border-radius: 50%;
+    background: var(--color-paper-3);
+  }
+  .out-tag-label {
+    font-size: clamp(0.6875rem, 9cqi, 0.9375rem);
+    line-height: 1;
+  }
+  .out-tag-code {
+    font-size: clamp(1.125rem, 19cqi, 1.75rem);
+    font-weight: 500;
+    line-height: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .out-tag {
+      animation: tag-swing 1.8s var(--ease-in-out) 420ms backwards;
+    }
+  }
+}
+
+/*
+ * Connection notice: a light card that rises in while the socket is down,
+ * with a signal dot that pings; when the connection returns the dot turns
+ * green, pings once, and the card slides away.
+ */
+@keyframes signal-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  75%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes signal-done {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+@keyframes ellipsis-wave {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@layer components {
+  .connection-notice {
+    pointer-events: none;
+    position: fixed;
+    inset-inline: 0;
+    bottom: max(
+      1.5rem,
+      env(safe-area-inset-bottom),
+      calc(var(--bottom-chrome, 0px) + 0.75rem)
+    );
+    z-index: var(--z-toast);
+    display: flex;
+    justify-content: center;
+    padding-inline: 1rem;
+  }
+  .connection-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 34rem;
+    padding: 0.7rem 1.25rem 0.7rem 1rem;
+    border: 1px solid var(--color-ink);
+    border-radius: var(--radius-pill);
+    background: var(--color-paper-2);
+    color: var(--color-muted);
+    box-shadow: var(--shadow-lift);
+    animation: toast-in var(--dur-long) var(--ease-out) backwards;
+  }
+  .connection-pill[data-phase='leaving'] {
+    animation: toast-out var(--dur-short) var(--ease-in-out) forwards;
+  }
+  .connection-signal {
+    position: relative;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    transition: background-color var(--dur-short) var(--ease-out);
+  }
+  .connection-signal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    animation: signal-ping 1.6s var(--ease-out) infinite;
+  }
+  .connection-signal[data-state='up'] {
+    background: var(--color-green);
+  }
+  .connection-signal[data-state='up']::after {
+    animation: signal-done 0.9s var(--ease-out) forwards;
+  }
+  .connection-text {
+    animation: fade-in var(--dur-short) var(--ease-out);
+  }
+  /*
+   * "Reconnecting…": a slow wave runs through the dots while it keeps
+   * trying. Under reduced motion the animation is cut and they sit still.
+   */
+  .ellipsis > span {
+    animation: ellipsis-wave 1.3s var(--ease-in-out) infinite backwards;
+  }
+  .ellipsis > span:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .ellipsis > span:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+  /* Two lines on a phone: a card, not a pill, with the dot on the first. */
+  @media (max-width: 40rem) {
+    .connection-pill {
+      align-items: flex-start;
+      border-radius: var(--radius-card);
+    }
+    .connection-signal {
+      margin-top: 0.3rem;
+    }
+  }
+}

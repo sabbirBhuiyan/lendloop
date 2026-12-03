@@ -196,13 +196,15 @@ sequenceDiagram
 
 **One error vocabulary.** Convex functions refuse with `ConvexError({ code, message })`: a stable code (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION`, `CONFLICT`, `LIMIT_REACHED`, `RATE_LIMITED`) the client branches on, and a message written for the user. Anything else is unexpected: the user gets a plain apology and a reference, never the raw error.
 
-| Where it goes wrong                                              | What the user sees                                                                | Way out                                        |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------- |
-| A form or row action (`usePerform`)                              | The rule's own message: inline for forms, a toast for row actions                 | Change the input and resubmit                  |
-| A live query refused mid-session (access revoked, session ended) | `(app)/error.tsx`, inside the app shell so navigation still works, worded by code | Try again, sign in again, or back to the board |
-| Account setup on first sign-in                                   | A notice with the reason when there is one                                        | Try again (re-runs the sync)                   |
-| The root layout itself                                           | `global-error.tsx`, which brings its own document and styles                      | Try again                                      |
-| Convex unreachable while rendering the landing page              | The shelf says it can't be shown; the rest of the page renders                    | Refresh                                        |
+| Where it goes wrong                                              | What the user sees                                                                                                          | Way out                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| A form or row action (`usePerform`)                              | The rule's own message: inline for forms, a toast for row actions                                                           | Change the input and resubmit                  |
+| A live query refused mid-session (access revoked, session ended) | `(app)/error.tsx`, inside the app shell so navigation still works, worded by code                                           | Try again, sign in again, or back to the board |
+| Account setup on first sign-in                                   | A notice with the reason when there is one                                                                                  | Try again (re-runs the sync)                   |
+| The root layout itself                                           | `global-error.tsx`, which brings its own document and styles                                                                | Try again                                      |
+| An unknown URL                                                   | A branded 404 page with a real 404 status                                                                                   | Home or the board                              |
+| Convex unreachable while rendering the landing page              | The shelf says it can't be shown; the rest of the page renders                                                              | Refresh                                        |
+| The connection drops                                             | "Reconnecting…" after a 2 s grace period; Convex queues writes and sends them on reconnect; "Back online" confirms, briefly | Automatic                                      |
 
 **One log shape everywhere.** Every log line is a single JSON object with `level`, a stable dotted `event` and ids, codes, counts or durations: Convex functions (`convex/lib/log.ts`), Next server errors (`src/instrumentation.ts`, `onRequestError`) and the browser (`src/lib/report-error.ts`, also wired to uncaught errors and unhandled rejections). Examples: `loan.event_queued` for every loan transition, `outbox.dead_lettered`, `http.request` with status and duration, `http.request_rejected` with the reason, `authz.denied`, `rate_limit.hit`, `admin.*` for moderation.
 
@@ -411,7 +413,7 @@ convex/
   *.test.ts            convex-test suites
 src/
   app/                 routes: / (public), (app)/board|listings|requests|incoming|admin;
-                       error.tsx, global-error.tsx
+                       error.tsx, global-error.tsx, not-found.tsx
   features/            board, tools, loans, admin views and dialogs
   components/          app shell, UI primitives (native <dialog>), icons, error panel
   lib/                 formatting, mutation helper with toasts, error reporting, env
@@ -436,7 +438,7 @@ docker-compose.yml     n8n + Mailpit
 - **Reminder idempotency key = loan + calendar day.** This gives "at most one reminder per loan per day" even across manual re-runs, and lets a failed reminder be retried.
 - **Soft deletes for listings.** Loan history stays intact for both parties and for admins.
 - **Mailpit instead of a real provider.** Reviewers see real emails with zero accounts and no risk of emailing real people. Swapping in a real provider takes 4 env vars.
-- **A working-records look instead of a SaaS template.** Warm manila paper, Red Hat Display/Text with Red Hat Mono for dates, ruled tables and state chips (green is in, an outline is out, tangerine needs a hand). Every colour, face, radius and duration is a token (`src/app/tokens.css`). The hero map is generated on the server from a height field (marching-squares contours, a hedge, a stream), so it costs no client JavaScript. It deliberately carries no pins: LendLoop stores no locations.
+- **A working-records look instead of a SaaS template.** Warm manila paper, Red Hat Display/Text with Red Hat Mono for dates, ruled tables and state chips (green is in, an outline is out, tangerine needs a hand). Every colour, face, radius and duration is a token (`src/app/tokens.css`). The hero map is generated on the server from a height field (marching-squares contours, a hedge, a stream), so it costs no client JavaScript. It deliberately carries no pins: LendLoop stores no locations. The 404 page is a workshop pegboard drawn with the app's own tool icons: each tool hangs from its peg and casts a soft shadow, except the one that's out, which is only a dashed outline. Its "Out 404" tag hangs over the saw's handle, so the blade and teeth stay readable; it swings once and settles (still under reduced motion), sized in container units so it keeps its share of the slot on a phone. It's pure markup and CSS.
 - **Native `<dialog>` instead of a component library.** The browser provides focus trap, Escape handling and an inert background. There are few dependencies and nothing hand-rolled to get wrong.
 - **A late loan holds the tool until it's marked returned.** A loan's booked dates alone would let a tool that never came back be requested and approved for today. So an approved, unreturned loan past its end date counts as occupying the tool through today: requests from tomorrow are fine, and approval waits for the return. The board says "Not back yet" (tangerine only for the owner, who has to chase it).
 - **One date-picker dependency.** The request dialog uses `react-day-picker` for an accessible range grid (keyboard, screen-reader labels), styled entirely with the app's tokens. Booked days are struck through and a range can't span them. Its "today" comes from the server's clock (`clock.today`), so a browser in another time zone can't pick a day the server calls past. Other choices are shown as chips (radio inputs), not dropdowns.

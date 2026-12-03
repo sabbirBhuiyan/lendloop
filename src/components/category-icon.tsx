@@ -143,10 +143,20 @@ function iconFor(category: ToolCategory, name?: string): IconRef {
   );
 }
 
-function Icon({ icon, className }: { icon: IconRef; className: string }) {
+function Icon({
+  icon,
+  className,
+  strokeWidth = 1.75,
+}: {
+  icon: IconRef;
+  className: string;
+  strokeWidth?: number;
+}) {
   if ('lucide' in icon) {
     const Lucide = icon.lucide;
-    return <Lucide className={className} strokeWidth={1.75} aria-hidden />;
+    return (
+      <Lucide className={className} strokeWidth={strokeWidth} aria-hidden />
+    );
   }
   return (
     <svg
@@ -154,7 +164,7 @@ function Icon({ icon, className }: { icon: IconRef; className: string }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.75}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -175,6 +185,27 @@ export function CategoryGlyph({
   className?: string;
 }) {
   return <Icon icon={iconFor(category)} className={className} />;
+}
+
+/** A tool's icon at any size and weight, for illustration (the 404 board). */
+export function ToolGlyph({
+  category,
+  name,
+  className,
+  strokeWidth,
+}: {
+  category: ToolCategory;
+  name?: string;
+  className: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <Icon
+      icon={iconFor(category, name)}
+      className={className}
+      strokeWidth={strokeWidth}
+    />
+  );
 }
 
 /**

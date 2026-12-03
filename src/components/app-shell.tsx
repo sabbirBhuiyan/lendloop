@@ -16,6 +16,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { appErrorOf, reportError } from '@/lib/report-error';
 
+import { ConnectionNotice } from './connection-notice';
 import { Logo } from './logo';
 import { PillMarker, usePillMarker } from './ui/pill-marker';
 import { Button, Chip, EmptyState, SkeletonRows, cx } from './ui/primitives';
@@ -53,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <EnsureUser>{children}</EnsureUser>
         </Authenticated>
       </main>
+      <ConnectionNotice />
     </div>
   );
 }
