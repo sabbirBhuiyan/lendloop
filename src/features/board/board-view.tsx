@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
 
+import { PillMarker, usePillMarker } from '@/components/ui/pill-marker';
 import { SearchField } from '@/components/ui/search-field';
 import {
   Button,
@@ -40,8 +41,15 @@ export function BoardView() {
   const router = useRouter();
   const pathname = usePathname();
   const category = parseCategory(searchParams.get('category'));
-  const tools = useQuery(api.tools.listBoard, { category });
+  const loaded = useQuery(api.tools.listBoard, { category });
+  // While another category loads, keep the last rows on screen (dimmed)
+  // rather than dropping to a skeleton; rows the two share stay put.
+  const [lastLoaded, setLastLoaded] = useState(loaded);
+  if (loaded !== undefined && loaded !== lastLoaded) setLastLoaded(loaded);
+  const tools = loaded ?? lastLoaded;
+  const isSwitching = loaded === undefined && lastLoaded !== undefined;
   const me = useQuery(api.users.me);
+  const tabsRef = usePillMarker<HTMLDivElement>(category ?? 'all');
   const [query, setQuery] = useState('');
   const find = useDeferredValue(query.trim().toLowerCase());
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
@@ -88,10 +96,12 @@ export function BoardView() {
           onChange={setQuery}
         />
         <div
+          ref={tabsRef}
           role="group"
           aria-label="Filter by category"
-          className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+          className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
         >
+          <PillMarker />
           <CategoryTab
             isActive={!category}
             onClick={() => setCategory(undefined)}
@@ -134,7 +144,13 @@ export function BoardView() {
             : 'When a neighbour lists a tool, it appears here.'}
         </EmptyState>
       ) : (
-        <div className="sheet overflow-x-clip">
+        <div
+          aria-busy={isSwitching || undefined}
+          className={cx(
+            'sheet overflow-x-clip transition-opacity duration-[var(--dur-short)]',
+            isSwitching && 'opacity-60',
+          )}
+        >
           <table className="ruled-table">
             <caption className="visually-hidden">
               Tools on the board
@@ -189,10 +205,8 @@ function CategoryTab({
       onClick={onClick}
       aria-pressed={isActive}
       className={cx(
-        'inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)] active:translate-y-px',
-        isActive
-          ? 'bg-accent text-accent-ink'
-          : 'text-muted hover:bg-paper-3 hover:text-ink',
+        'pill-tab relative inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)] active:translate-y-px',
+        !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
       )}
     >
       {children}
@@ -291,7 +305,7 @@ function ToolRow({
               Manage
             </Link>
           ) : tool.myPendingRequest ? (
-            <Chip>
+            <Chip className="pop-in">
               Requested{' '}
               <Period
                 start={tool.myPendingRequest.startDate}

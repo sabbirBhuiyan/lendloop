@@ -22,9 +22,60 @@
   }
   .num {
     font-family: var(--font-outlier);
+    /* A monospace space is a full cell wide; close it up so "5 Dec" reads
+       as one figure, not two. */
+    word-spacing: -0.25em;
   }
   dialog::backdrop {
     background: color-mix(in oklab, var(--color-ink) 42%, transparent);
+  }
+}
+
+/*
+ * Motion. Transform and opacity only (plus clip-path for the tab marker),
+ * eased out, played once when something arrives. Nothing waits on it: every
+ * entrance is under half a second, and reduced motion flattens all of it.
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 8px));
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@keyframes sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-delay: 0s !important;
   }
 }
 
@@ -121,6 +172,11 @@
     color: var(--color-ink-2);
     font: 500 var(--text-sm) / 1.5 var(--font-body);
     white-space: nowrap;
+    /* A loan changing state live cross-fades its chip. */
+    transition:
+      background-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out),
+      box-shadow var(--dur-short) var(--ease-out);
   }
   .chip-in {
     background: var(--color-green-soft);
@@ -290,6 +346,192 @@
   @media (hover: hover) {
     .link:hover {
       text-decoration-color: var(--color-accent);
+    }
+  }
+
+  /* A page's blocks rise in a beat apart. Dialogs keep their own motion. */
+  .page-enter > :not(dialog) {
+    animation: rise var(--dur-long) var(--ease-out) backwards;
+  }
+  .page-enter > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .page-enter > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .page-enter > :nth-child(n + 4) {
+    animation-delay: 120ms;
+  }
+
+  /* Rows cascade in when they arrive: on load, when a filter brings them
+     back, and when a live update adds one. Rows already on screen stay put. */
+  .ruled-table tbody tr,
+  .stagger > * {
+    --rise: 4px;
+    animation: rise var(--dur-short) var(--ease-out) backwards;
+  }
+  .ruled-table tbody tr:nth-child(2),
+  .stagger > :nth-child(2) {
+    animation-delay: 30ms;
+  }
+  .ruled-table tbody tr:nth-child(3),
+  .stagger > :nth-child(3) {
+    animation-delay: 60ms;
+  }
+  .ruled-table tbody tr:nth-child(4),
+  .stagger > :nth-child(4) {
+    animation-delay: 90ms;
+  }
+  .ruled-table tbody tr:nth-child(5),
+  .stagger > :nth-child(5) {
+    animation-delay: 120ms;
+  }
+  .ruled-table tbody tr:nth-child(6),
+  .stagger > :nth-child(6) {
+    animation-delay: 150ms;
+  }
+  .ruled-table tbody tr:nth-child(n + 7),
+  .stagger > :nth-child(n + 7) {
+    animation-delay: 180ms;
+  }
+  @media (hover: hover) {
+    .ruled-table tbody tr {
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .ruled-table tbody tr:hover {
+      background: color-mix(in oklab, var(--color-paper-3) 45%, transparent);
+    }
+  }
+
+  /* Something that just changed because of you (a request sent). */
+  .pop-in {
+    animation: pop var(--dur-short) var(--ease-out) backwards;
+  }
+  /* A control that replaces its loading placeholder. */
+  .fade-in {
+    animation: fade-in var(--dur-short) var(--ease-out) backwards;
+  }
+
+  /* An error eases down into place instead of snapping in. */
+  p[role='alert']:not(:empty) {
+    --rise: -4px;
+    animation: rise var(--dur-short) var(--ease-out) backwards;
+  }
+
+  /* Loading blocks: a slow sheen. The set fades in only if loading takes a
+     moment, so a fast load never flashes grey. */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--color-paper-3);
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--color-sheet) 65%, transparent),
+      transparent
+    );
+    animation: sheen 1.6s var(--ease-in-out) infinite;
+  }
+  .skeleton-set {
+    animation: fade-in var(--dur-short) var(--ease-out) 120ms backwards;
+  }
+
+  /* Dialogs rise in; where the browser can hold a closing dialog in the top
+     layer, they also fade out instead of vanishing. */
+  .modal[open] {
+    animation: dialog-in var(--dur-short) var(--ease-out);
+  }
+  .modal[open]::backdrop {
+    animation: fade-in var(--dur-short) var(--ease-out);
+  }
+  @supports (overlay: auto) {
+    .modal,
+    .modal::backdrop {
+      transition:
+        opacity var(--dur-micro) var(--ease-in-out),
+        transform var(--dur-micro) var(--ease-in-out),
+        overlay var(--dur-micro) var(--ease-in-out) allow-discrete,
+        display var(--dur-micro) var(--ease-in-out) allow-discrete;
+    }
+    .modal:not([open]) {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+    .modal:not([open])::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* Tabs: the current one wears tangerine. With script, one strip under
+     the row is clipped to the current tab and slides between tabs, so a
+     move changes only clip-path: no layout, no re-render. */
+  .pill-tab[aria-current='page'],
+  .pill-tab[aria-pressed='true'] {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  [data-pill] > .pill-tab[aria-current='page'],
+  [data-pill] > .pill-tab[aria-pressed='true'] {
+    background: transparent;
+  }
+  .pill-marker {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--pill-track-w);
+    height: var(--pill-track-h);
+    background: var(--color-accent);
+    clip-path: inset(
+      var(--pill-t) var(--pill-r) var(--pill-b) var(--pill-l) round
+        var(--radius-pill)
+    );
+    pointer-events: none;
+  }
+  [data-pill] > .pill-marker {
+    display: block;
+  }
+  [data-pill='live'] > .pill-marker {
+    transition: clip-path var(--dur-long) var(--ease-out);
+  }
+
+  /* Landing: the map settles, the words rise, the shelf follows. */
+  .hero-map {
+    transform-origin: 60% 40%;
+    animation: settle 1.4s var(--ease-out) backwards;
+  }
+  .hero-words > * {
+    --rise: 14px;
+    animation: rise 640ms var(--ease-out) backwards;
+  }
+  .hero-words > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+  .hero-words > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+  .hero-shelf {
+    --rise: 20px;
+    animation: rise 720ms var(--ease-out) 200ms backwards;
+  }
+
+  /* The one scroll reveal: the steps of a loan, as they come into view.
+     Driven by scroll in CSS, so it costs no script and never replays. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal > * {
+        --rise: 16px;
+        animation: rise linear backwards;
+        animation-timeline: view();
+        animation-range: entry 0% entry 70%;
+      }
     }
   }
 }

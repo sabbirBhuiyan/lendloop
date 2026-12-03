@@ -15,6 +15,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { Logo } from './logo';
+import { PillMarker, usePillMarker } from './ui/pill-marker';
 import { Chip, SkeletonRows, cx } from './ui/primitives';
 
 const NAV = [
@@ -59,11 +60,14 @@ function Nav() {
   const me = useQuery(api.users.me);
   const items =
     me?.role === 'admin' ? [...NAV, { href: '/admin', label: 'Admin' }] : NAV;
+  const navRef = usePillMarker<HTMLElement>(`${pathname}:${items.length}`);
   return (
     <nav
+      ref={navRef}
       aria-label="Main"
-      className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-1"
+      className="scroll-row relative -mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-1"
     >
+      <PillMarker />
       {items.map((item) => {
         const isActive = pathname.startsWith(item.href);
         return (
@@ -77,10 +81,8 @@ function Nav() {
                 node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             }}
             className={cx(
-              'relative inline-flex min-h-10 items-center rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)]',
-              isActive
-                ? 'bg-accent text-accent-ink'
-                : 'text-muted hover:bg-paper-3 hover:text-ink',
+              'pill-tab relative inline-flex min-h-10 items-center rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)]',
+              !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
             )}
           >
             {item.label}
@@ -128,7 +130,7 @@ function EnsureUser({ children }: { children: ReactNode }) {
   }
   if (!me) return <SkeletonRows />;
   return (
-    <>
+    <div className="page-enter">
       {me.hasVerifiedEmail ? null : (
         <p className="sheet border-l-accent mb-8 border-l-4 px-5 py-4">
           Add a verified email to your account to receive request notifications
@@ -136,7 +138,7 @@ function EnsureUser({ children }: { children: ReactNode }) {
         </p>
       )}
       {children}
-    </>
+    </div>
   );
 }
 

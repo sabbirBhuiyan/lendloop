@@ -1,0 +1,67 @@
+'use client';
+
+import { useLayoutEffect, useRef } from 'react';
+
+const ACTIVE = ':scope > [aria-current="page"], :scope > [aria-pressed="true"]';
+
+/**
+ * Slides one tangerine marker to the current tab of a row. The marker is a
+ * strip as large as the whole row, clipped to the current tab's box, so a
+ * move only changes clip-path: no layout and no re-render. Until it has
+ * measured (or without script) each tab paints its own background.
+ *
+ * Usage: put the ref on a `relative` row, render <PillMarker /> as its first
+ * child, and give each tab `pill-tab` plus aria-current or aria-pressed.
+ * `activeKey` is anything that changes when the current tab does.
+ */
+export function usePillMarker<T extends HTMLElement>(activeKey: unknown) {
+  const ref = useRef<T>(null);
+
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+
+    const place = () => {
+      const active = row.querySelector<HTMLElement>(ACTIVE);
+      if (!active) {
+        delete row.dataset.pill;
+        return;
+      }
+      const width = row.scrollWidth;
+      const height = row.scrollHeight;
+      const { style } = row;
+      style.setProperty('--pill-track-w', `${width}px`);
+      style.setProperty('--pill-track-h', `${height}px`);
+      style.setProperty('--pill-t', `${active.offsetTop}px`);
+      style.setProperty('--pill-l', `${active.offsetLeft}px`);
+      style.setProperty(
+        '--pill-r',
+        `${width - active.offsetLeft - active.offsetWidth}px`,
+      );
+      style.setProperty(
+        '--pill-b',
+        `${height - active.offsetTop - active.offsetHeight}px`,
+      );
+      if (!row.dataset.pill) {
+        // Appear in place first; slide only on later moves.
+        row.dataset.pill = 'placed';
+        requestAnimationFrame(() => {
+          if (row.dataset.pill) row.dataset.pill = 'live';
+        });
+      }
+    };
+
+    place();
+    // Tabs change size when fonts load, the window resizes or a tab is added.
+    const observer = new ResizeObserver(place);
+    observer.observe(row);
+    for (const tab of row.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [activeKey]);
+
+  return ref;
+}
+
+export function PillMarker() {
+  return <span aria-hidden className="pill-marker" />;
+}

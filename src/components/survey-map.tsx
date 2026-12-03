@@ -91,7 +91,7 @@ export function SurveyMap() {
       focusable="false"
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
       preserveAspectRatio="xMidYMid slice"
-      className="pointer-events-none absolute inset-0 size-full"
+      className="hero-map pointer-events-none absolute inset-0 size-full"
     >
       <g fill="none" strokeLinejoin="round" strokeLinecap="round">
         {CONTOURS.map(({ d, isIndex }, index) => (

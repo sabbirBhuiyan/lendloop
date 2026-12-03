@@ -63,12 +63,14 @@ const CHIP: Record<ChipTone, string> = {
 /** A state chip: green is in, an outline is out, tangerine needs a hand. */
 export function Chip({
   tone = 'neutral',
+  className,
   children,
 }: {
   tone?: ChipTone;
+  className?: string;
   children: ReactNode;
 }) {
-  return <span className={cx('chip', CHIP[tone])}>{children}</span>;
+  return <span className={cx('chip', CHIP[tone], className)}>{children}</span>;
 }
 
 export function PageHeader({
@@ -104,12 +106,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="sheet px-6 py-12 text-center">
+    <div className="sheet px-6 py-10 sm:px-8">
       <h2 className="text-title">{title}</h2>
-      {children ? (
-        <p className="mx-auto mt-2 max-w-[48ch]">{children}</p>
-      ) : null}
-      {action ? <div className="mt-6 flex justify-center">{action}</div> : null}
+      {children ? <p className="mt-2 max-w-[48ch]">{children}</p> : null}
+      {action ? <div className="mt-6 flex">{action}</div> : null}
     </div>
   );
 }
@@ -117,14 +117,11 @@ export function EmptyState({
 /** Loading, in the shape of a ruled sheet. */
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="sheet p-4" role="status" aria-label="Loading">
-      <div className="bg-paper-3 mb-4 h-5 w-40 animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none" />
+    <div className="sheet skeleton-set p-4" role="status" aria-label="Loading">
+      <div className="skeleton mb-4 h-5 w-40" />
       <div className="space-y-3">
         {Array.from({ length: rows }, (_, index) => (
-          <div
-            key={index}
-            className="bg-paper-3 h-12 animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none"
-          />
+          <div key={index} className="skeleton h-12" />
         ))}
       </div>
     </div>

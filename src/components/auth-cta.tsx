@@ -22,20 +22,20 @@ export function AuthCta({ variant = 'hero' }: { variant?: Variant }) {
         <span
           aria-hidden
           className={cx(
-            'bg-paper-3 inline-block animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none',
+            'skeleton inline-block align-middle',
             variant === 'nav' ? 'h-10 w-52' : 'h-12 w-60',
           )}
         />
       </AuthLoading>
       <Unauthenticated>
         <SignInButton mode="modal" forceRedirectUrl="/board">
-          <button type="button" className={KEY[variant]}>
+          <button type="button" className={cx(KEY[variant], 'fade-in')}>
             Sign in to lend or borrow
           </button>
         </SignInButton>
       </Unauthenticated>
       <Authenticated>
-        <Link href="/board" className={KEY[variant]}>
+        <Link href="/board" className={cx(KEY[variant], 'fade-in')}>
           Open the board
         </Link>
       </Authenticated>

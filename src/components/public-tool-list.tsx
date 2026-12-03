@@ -3,6 +3,7 @@
 import type { api } from '@convex/_generated/api';
 import { CATEGORY_LABELS } from '@convex/lib/domain';
 import { usePreloadedQuery, type Preloaded } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { useDeferredValue, useId, useState } from 'react';
 
 import { ToolIcon } from './category-icon';
@@ -32,7 +33,7 @@ export function PublicToolList({
           CATEGORY_LABELS[tool.category].toLowerCase().includes(deferred),
       )
     : tools;
-  const shown = matches.slice(0, VISIBLE_ROWS);
+  const shown = withStableKeys(matches.slice(0, VISIBLE_ROWS));
   const hidden = matches.length - shown.length;
 
   return (
@@ -68,11 +69,13 @@ export function PublicToolList({
           Nothing called “{query.trim()}” is in right now.
         </p>
       ) : (
-        <ul aria-label="Tools available now" className="border-ink border-t">
-          {shown.map((tool, index) => (
-            // The public projection intentionally carries no id.
+        <ul
+          aria-label="Tools available now"
+          className="border-ink stagger border-t"
+        >
+          {shown.map(({ key, tool }) => (
             <li
-              key={`${tool.name}-${index}`}
+              key={key}
               className="border-rule flex min-h-16 items-center gap-4 border-b px-5 py-3 last:border-b-0"
             >
               <ToolIcon category={tool.category} name={tool.name} />
@@ -93,16 +96,31 @@ export function PublicToolList({
   );
 }
 
+type PublicTool = FunctionReturnType<typeof api.tools.listPublic>[number];
+
+/**
+ * The public projection carries no id on purpose, so key rows by what they
+ * show (plus a count for duplicates). Index keys would recycle a row's DOM
+ * for a different tool as the filter changes, and the arriving tool would
+ * not animate in.
+ */
+function withStableKeys(tools: PublicTool[]) {
+  const seen = new Map<string, number>();
+  return tools.map((tool) => {
+    const base = `${tool.category}:${tool.name}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { key: `${base}#${count}`, tool };
+  });
+}
+
 export function PublicToolListSkeleton() {
   return (
     <div className="entry" role="status" aria-label="Loading tools">
       <div className="entry-head h-12" />
-      <div className="space-y-3 p-5">
+      <div className="skeleton-set space-y-3 p-5">
         {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={index}
-            className="bg-paper-3 h-12 animate-pulse rounded-[var(--radius-pill)] motion-reduce:animate-none"
-          />
+          <div key={index} className="skeleton h-12" />
         ))}
       </div>
     </div>

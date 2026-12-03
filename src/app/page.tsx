@@ -49,7 +49,7 @@ export default function LandingPage() {
         >
           <SurveyMap />
           <div className="relative container grid items-center gap-x-20 gap-y-12 py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <div>
+            <div className="hero-words">
               <h1
                 id="hero-heading"
                 className="text-display max-w-[11ch] leading-none"
@@ -66,7 +66,7 @@ export default function LandingPage() {
                 </a>
               </div>
             </div>
-            <div className="w-full max-w-xl justify-self-end">
+            <div className="hero-shelf w-full max-w-xl justify-self-end">
               <Suspense fallback={<PublicToolListSkeleton />}>
                 <PreloadedTools />
               </Suspense>
@@ -83,7 +83,7 @@ export default function LandingPage() {
             <h2 id="how-heading" className="text-section lg:col-span-4">
               How a loan works
             </h2>
-            <ol className="border-ink border-t lg:col-span-8">
+            <ol className="border-ink reveal border-t lg:col-span-8">
               {HOW.map((step) => (
                 <li
                   key={step.title}
