@@ -4,10 +4,8 @@ import { api } from '@convex/_generated/api';
 import type { Id } from '@convex/_generated/dataModel';
 import {
   CATEGORY_LABELS,
-  CONDITION_LABELS,
   LIMITS,
   TOOL_CATEGORIES,
-  TOOL_CONDITIONS,
   type ToolCategory,
   type ToolCondition,
 } from '@convex/lib/domain';
@@ -20,6 +18,8 @@ import { Dialog } from '@/components/ui/dialog';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
 import { FormError } from '@/features/shared/form-error';
 import { usePerform } from '@/lib/use-perform';
+
+import { ConditionScale } from './condition-scale';
 
 export type ToolDraft = {
   _id?: Id<'tools'>;
@@ -131,6 +131,7 @@ function ToolForm({
         legend="Category"
         name="category"
         className="grid-cols-2 sm:grid-cols-4"
+        isStacked
         value={form.category}
         onChange={(value) => set('category', value)}
         options={TOOL_CATEGORIES.map((value) => ({
@@ -139,16 +140,9 @@ function ToolForm({
           icon: <CategoryGlyph category={value} />,
         }))}
       />
-      <ChoiceGroup
-        legend="Condition"
-        name="condition"
-        className="grid-cols-3 sm:grid-cols-5"
+      <ConditionScale
         value={form.condition}
         onChange={(value) => set('condition', value)}
-        options={TOOL_CONDITIONS.map((value) => ({
-          value,
-          label: CONDITION_LABELS[value],
-        }))}
       />
       <Field
         label="Short description"

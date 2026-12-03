@@ -72,6 +72,12 @@
     transform: translateY(12px) scale(0.98);
   }
 }
+@keyframes charge {
+  from {
+    scale: 1 0.25;
+    opacity: 0.3;
+  }
+}
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
@@ -748,6 +754,120 @@
   .choice:has(:focus-visible) {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+  /* Four to a row from tablet up: icon over label, the same height as a
+     condition step, so the two sections read as one form. */
+  @media (width >= 40rem) {
+    .choice-stacked {
+      flex-direction: column;
+      gap: 0.45rem;
+      min-height: 4.5rem;
+      padding-block: var(--space-xs);
+      text-wrap: balance;
+    }
+  }
+
+  /*
+   * Condition scale: one strip of five steps, New to Well used. The
+   * highlight is one shape that slides to the chosen step (--step, set
+   * inline), and that step's meter fills segment by segment.
+   */
+  .condition-track {
+    --inset: 3px;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--steps, 5), minmax(0, 1fr));
+    padding: var(--inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    border-radius: var(--radius-card);
+    background: var(--color-paper-2);
+  }
+  .condition-track::before {
+    content: '';
+    position: absolute;
+    top: var(--inset);
+    bottom: var(--inset);
+    left: var(--inset);
+    width: calc((100% - 2 * var(--inset)) / var(--steps, 5));
+    border: var(--rule-hair) solid var(--color-ink);
+    border-radius: calc(var(--radius-card) - var(--inset));
+    background: var(--color-accent-soft);
+    box-shadow: inset 0 0 0 0.5px var(--color-ink);
+    translate: calc(var(--step, 0) * 100%) 0;
+    transition: translate var(--dur-long) var(--ease-out);
+  }
+  .condition-step {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.5rem;
+    min-height: 4.5rem;
+    padding: 0.5rem 0.25rem;
+    border-radius: calc(var(--radius-card) - var(--inset));
+    color: var(--color-muted);
+    font: 500 var(--text-sm) / 1.15 var(--font-body);
+    text-align: center;
+    text-wrap: balance;
+    cursor: pointer;
+    transition: color var(--dur-micro) var(--ease-out);
+  }
+  .condition-step:has(:checked) {
+    color: var(--color-ink);
+  }
+  @media (hover: hover) {
+    .condition-step:hover {
+      color: var(--color-ink);
+    }
+  }
+  .condition-step:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .condition-step:active .wear-meter {
+    scale: 0.92;
+  }
+  @media (width < 40rem) {
+    .condition-step {
+      font-size: var(--text-xs);
+    }
+  }
+  .wear-meter {
+    display: flex;
+    gap: 2px;
+    transition: scale var(--dur-micro) var(--ease-out);
+  }
+  .wear-meter > span {
+    width: 5px;
+    height: 13px;
+    border-radius: 1.5px;
+    background: color-mix(in oklch, var(--color-ink) 14%, transparent);
+  }
+  .wear-meter > [data-on] {
+    background: currentColor;
+  }
+  .condition-step:has(:checked) .wear-meter > [data-on] {
+    transform-origin: 50% 100%;
+    animation: charge var(--dur-short) var(--ease-out) backwards;
+    animation-delay: calc(var(--i) * 45ms);
+  }
+  /* The five lines stacked in one cell; the chosen one fades in. */
+  .condition-notes {
+    display: grid;
+    margin-top: var(--space-xs);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    color: var(--color-muted);
+  }
+  .condition-notes > p {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    opacity: 0;
+  }
+  .condition-notes > [data-shown] {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity var(--dur-short) var(--ease-out);
   }
 
   /* Tab rows scroll sideways on a phone: no scrollbar, and the edge fades

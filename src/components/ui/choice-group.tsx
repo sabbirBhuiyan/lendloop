@@ -14,6 +14,7 @@ export function ChoiceGroup<T extends string>({
   value,
   onChange,
   className,
+  isStacked = false,
 }: {
   legend: string;
   name: string;
@@ -21,13 +22,18 @@ export function ChoiceGroup<T extends string>({
   value: T;
   onChange: (value: T) => void;
   className?: string;
+  /** Icon above the label from tablet width up, for narrow grid columns. */
+  isStacked?: boolean;
 }) {
   return (
     <fieldset>
       <legend className="field-legend">{legend}</legend>
       <div className={cx('grid gap-2', className)}>
         {options.map((option) => (
-          <label key={option.value} className="choice">
+          <label
+            key={option.value}
+            className={cx('choice', isStacked && 'choice-stacked')}
+          >
             <input
               type="radio"
               name={name}
