@@ -42,10 +42,12 @@ export function ToolDetails({
   tool,
   onClose,
   onRequest,
+  onLender,
 }: {
   tool: DetailedTool | null;
   onClose: () => void;
   onRequest: () => void;
+  onLender: () => void;
 }) {
   return (
     <Dialog
@@ -59,7 +61,12 @@ export function ToolDetails({
       }
     >
       {tool ? (
-        <Details tool={tool} onClose={onClose} onRequest={onRequest} />
+        <Details
+          tool={tool}
+          onClose={onClose}
+          onRequest={onRequest}
+          onLender={onLender}
+        />
       ) : null}
     </Dialog>
   );
@@ -69,10 +76,12 @@ function Details({
   tool,
   onClose,
   onRequest,
+  onLender,
 }: {
   tool: DetailedTool;
   onClose: () => void;
   onRequest: () => void;
+  onLender: () => void;
 }) {
   const { availability } = tool;
   // While it's out, the first booking is the loan it's on.
@@ -108,6 +117,15 @@ function Details({
               </span>
             ) : null}
           </span>
+          <button
+            type="button"
+            onClick={onLender}
+            className="block text-sm underline decoration-1 underline-offset-4"
+          >
+            {tool.isMine
+              ? 'See your profile'
+              : `See ${tool.owner.displayName}’s profile`}
+          </button>
         </Fact>
 
         <Fact term="When it’s free">

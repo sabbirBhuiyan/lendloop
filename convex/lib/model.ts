@@ -7,6 +7,8 @@ import type { Infer } from 'convex/values';
 
 import type { Doc, Id } from '../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../_generated/server';
+import { getConfig } from './config';
+import { todayIn } from './dates';
 import { appError } from './errors';
 import { periodsOverlap, type Period } from './loanRules';
 import { enqueueLoanEvent } from './outbox';
@@ -138,4 +140,39 @@ export function cleanMultiline(
     throw appError('VALIDATION', `${field} must be at most ${max} characters.`);
   }
   return cleaned;
+}
+
+/** A track record reads only someone's most recent loans. */
+const TRACK_LOAN_LIMIT = 200;
+
+/** A person's recent loans on one side, shaped for lib/track.ts. */
+export async function trackLoans(
+  ctx: ReadCtx,
+  side: 'borrower' | 'owner',
+  userId: Id<'users'>,
+) {
+  const loans = await (
+    side === 'borrower'
+      ? ctx.db
+          .query('loans')
+          .withIndex('by_borrower', (q) => q.eq('borrowerId', userId))
+      : ctx.db
+          .query('loans')
+          .withIndex('by_owner', (q) => q.eq('ownerId', userId))
+  )
+    .order('desc')
+    .take(TRACK_LOAN_LIMIT);
+  const { LENDLOOP_TIMEZONE } = getConfig();
+  return loans.map((loan) => ({
+    _id: loan._id as string,
+    _creationTime: loan._creationTime,
+    status: loan.status,
+    startDate: loan.startDate,
+    endDate: loan.endDate,
+    ...(loan.returnedAt !== undefined
+      ? { returnedOn: todayIn(LENDLOOP_TIMEZONE, loan.returnedAt) }
+      : {}),
+    ...(loan.decidedAt !== undefined ? { decidedAt: loan.decidedAt } : {}),
+    ...(loan.declineReason ? { declineReason: loan.declineReason } : {}),
+  }));
 }

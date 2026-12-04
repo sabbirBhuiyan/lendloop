@@ -60,6 +60,7 @@ Scope: the Next.js app, Convex functions and HTTP actions, the n8n workflows, an
 | Error details leaking internals              | `ConvexError` with stable code + safe message; HTTP endpoints return bare codes                                                  |
 | A photo's GPS, camera and owner metadata     | Re-encoded on the device; EXIF/XMP/IPTC stripped again on the server before storing; tested on real files                        |
 | Photos seen by the public or after deletion  | Not on the public page; served only while on a listing, from an unguessable key, cacheable for an hour                           |
+| Profiles used to track who borrows what      | Totals only, no names, tools or dates; found by tool, not user id; a borrower's record only to that request's lender             |
 
 ### Denial of service / abuse
 

@@ -138,3 +138,20 @@ export function loanChip(loan: {
   }
   return { label: STATUS_LABEL[loan.status], tone: 'out' };
 }
+
+/** A borrower's record as one line, for the lender deciding. */
+export function borrowerRecordLine(record: {
+  borrowed: number;
+  late: number;
+}): string {
+  const { borrowed, late } = record;
+  if (borrowed === 0) return 'First time borrowing on LendLoop';
+  const times = borrowed === 1 ? 'once' : `${borrowed} times`;
+  if (late === 0) {
+    return borrowed === 1
+      ? 'Borrowed once, back on time'
+      : `Borrowed ${times}, all back on time`;
+  }
+  if (borrowed === 1) return 'Borrowed once, and it came back late';
+  return `Borrowed ${times}, ${late} came back late`;
+}

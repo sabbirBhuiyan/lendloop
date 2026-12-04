@@ -19,6 +19,7 @@ import {
   getActiveTool,
   publicPerson,
   recentActivity,
+  trackLoans,
 } from './lib/model';
 import { enqueueLoanEvent } from './lib/outbox';
 import { coverView } from './lib/photos';
@@ -29,6 +30,7 @@ import {
   canRequestTool,
   canViewLoan,
 } from './lib/policy';
+import { borrowingRecord } from './lib/track';
 import { enforceRateLimit } from './lib/rateLimits';
 import { incomingRequestView, myRequestView } from './lib/views';
 
@@ -308,6 +310,16 @@ export const listIncoming = userQuery({
         tool: await toolSummary(ctx, loan.toolId),
         borrower: await publicPerson(ctx, loan.borrowerId),
         activity: await recentActivity(ctx, loan._id),
+        // Only while there's a decision; this query is lender-only.
+        ...(loan.status === 'requested'
+          ? {
+              borrowerRecord: borrowingRecord(
+                await trackLoans(ctx, 'borrower', loan.borrowerId),
+                today,
+                loan._id,
+              ),
+            }
+          : {}),
       })),
     );
   },

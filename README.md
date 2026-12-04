@@ -11,7 +11,7 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 |                  |                                                                                                                                                                                                                       |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                                             |
-| Tests            | 159 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction, photo checks |
+| Tests            | 173 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction, photo checks |
 | Photos           | Up to 3 per listing. Resized in the browser, checked and stripped of location data on the server, served only while on a listing, loaded only when someone reaches for them.                                          |
 | Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                                  |
 | n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                                           |
@@ -127,7 +127,7 @@ pnpm dev                  # http://localhost:3000
 | **Bonus:** up to 3 photos per listing (pick, drop or paste), a swipeable gallery and a full-screen view         | `src/features/tools/photo-picker.tsx`, `src/components/photo-gallery.tsx`, `convex/photos.ts` (see [Photos](#photos)) |
 | docker-compose for n8n                                                                                          | `docker-compose.yml` (n8n + Mailpit, auto-provisioned)                                                                |
 
-**Small additions.** Approving a request automatically declines overlapping pending requests, and those borrowers are notified. Deleting a listing declines its pending requests. Admins remove listings with an audited reason. Borrowers can withdraw a pending request. A tool's name opens its panel (photos, condition, lender, booked dates, full description) at its own link, `/board?tool=<id>`. Per-user rate limits apply. The admin console shows automation health with a retry button for failed deliveries.
+**Small additions.** Approving a request automatically declines overlapping pending requests, and those borrowers are notified. Deleting a listing declines its pending requests. Admins remove listings with an audited reason. Borrowers can withdraw a pending request. A tool's name opens its panel (photos, condition, lender, booked dates, full description) at its own link, `/board?tool=<id>`. A lender's name opens their profile: first name, badge, how often they've lent, how quickly they usually answer, and what they lend now. A lender deciding on a request sees the borrower's record as totals ("Borrowed 5 times, all back on time"). Per-user rate limits apply. The admin console shows automation health with a retry button for failed deliveries.
 
 ---
 
@@ -329,6 +329,8 @@ signed message:       `${t}.${METHOD}.${path}.${rawBody}`
 | Public query returns **only `name` + `category`** of tools available today, enforced by a Convex `returns` validator | The brief says no owner details. The validator makes it impossible to add a field by accident, because Convex rejects the response. Tested.                         |
 | Signed-in users see **first name + Trusted badge**, never emails                                                     | Neighbours need to recognise each other, not contact each other outside the app                                                                                     |
 | Requesters see **booked date ranges, not who booked**                                                                | They need to know when the tool is free, not who has it                                                                                                             |
+| Profiles and borrower records are **totals only**: never who, what or when                                           | Enough to trust a neighbour, without a history anyone can browse. A borrower's record is shown only to the lender of their pending request, not to admins.          |
+| A lender's profile is looked up **by one of their tools**, not a user id                                             | The board never sends user ids, so they can't be collected or guessed. Answer speed is shown only when it's good news.                                              |
 | n8n event payload = recipient email + first name, tool name, dates, deep link                                        | n8n only needs these to send one email. No borrower → lender contact details, no notes, no descriptions, no internal user ids.                                      |
 | Outbox stores **ids only**; contact details are resolved at send time                                                | No PII copies sitting in a queue table; deleted users are simply undeliverable                                                                                      |
 | Email copy contains no names of the other party                                                                      | Reduces what an intercepted or forwarded email reveals                                                                                                              |
@@ -397,13 +399,14 @@ pnpm verify   # prettier · eslint · tsc · vitest · n8n guard
 pnpm build    # production build
 ```
 
-The 159 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
+The 173 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
 
 - **Authorization:** anonymous access rejected; users can't edit, delete, approve, decline or mark returned on resources they don't own; admins can't edit others' listings or decide on others' requests; non-admins rejected from every admin function; a revoked admin loses access on the very next call; profile sync can't escalate privileges; strangers get `NOT_FOUND` for others' loans.
-- **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description.
+- **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description; a lender profile holds only a first name and totals, and needs sign-in; a borrower's record goes only to the lender of a pending request, never to the borrower or admins.
 - **Loan rules:** past, reversed, too-long and too-far-ahead periods (including the day-90 boundary); overlap is inclusive; the state machine allows no illegal transitions (an approved loan can't be withdrawn or declined); auto-decline of conflicting requests; delete is blocked while a loan is outstanding and declines waiting requests; a deleted listing can't be requested; passed dates can be declined but not approved; an early return frees the remaining dates; a late loan holds the tool until it's returned; notes are tidied and capped; the open-request cap.
 - **Moderation and delivery:** an admin removal keeps a loan already under way closable; a removal needs a reason; an event for someone without an email is never sent and shows as undeliverable on the loan.
-- **Client helpers:** the date picker's conversions round-trip every day for three years (leap day included) without slipping across time zones; date and relative-time formatting.
+- **Track records:** only loans that went out count; late means back after the end date or still out past it; the request being decided isn't part of its own record; declines the system made aren't the lender's answers; answer speed needs three answers and is hidden when slower than a day.
+- **Client helpers:** the date picker's conversions round-trip every day for three years (leap day included) without slipping across time zones; date and relative-time formatting; update and record lines worded for whoever is looking.
 - **Outbox:** the payload is signed and its signature verifies; retries and backoff on 5xx; dead letter after max attempts; immediate dead letter on 401; no double send; admin retry; bad configuration is a counted retry, not an endless loop; a worker that keeps dying is dead-lettered at the limit; a live lease is never taken over.
 - **HTTP endpoints:** unsigned, wrong-secret and replayed (stale) requests are rejected; malformed payloads get `422` and malformed JSON `400`, without details; a body over the limit in bytes is refused even when short in characters; reminder idempotency, including no downgrade and the upgrade path; notification and failure idempotency; request ids are echoed or minted, and every request is logged with its status and duration, never its body.
 - **Logging and error reporting:** fields naming personal data or secrets are redacted and stray email addresses masked; errors are logged by class and code, never message; the client reports only unexpected errors, as one line without the message, with the reference that matches the server log.
@@ -422,7 +425,7 @@ convex/
   schema.ts            tables + indexes (comments explain non-obvious ones)
   convex.config.ts     typed env declaration + rate-limiter component
   auth.config.ts       Clerk JWT verification
-  tools.ts loans.ts admin.ts users.ts     public API (thin)
+  tools.ts loans.ts admin.ts users.ts people.ts   public API (thin)
   photos.ts            photo upload and serving (HTTP actions), unsaved-upload sweep
   automation.ts        internal write-back functions behind /n8n/*
   outbox.ts            claim → sign → POST → classify → retry/dead-letter
@@ -431,7 +434,8 @@ convex/
   seed.ts              demo data (internal)
   lib/                 auth wrappers, policy, loan rules, signature, config,
                        rate limits, return validators (views), errors, logging,
-                       imageFile.ts (photo checks and metadata stripping)
+                       imageFile.ts (photo checks and metadata stripping),
+                       track.ts (track records, totals only)
   *.test.ts            convex-test suites
 src/
   app/                 routes: / (public), (app)/board|listings|requests|incoming|admin;

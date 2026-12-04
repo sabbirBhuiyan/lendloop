@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { addDays } from '../../convex/lib/dates';
 import { dateToIso, isoToDate } from './calendar-dates';
-import { activityLabel, formatDate, timeAgo } from './format';
+import {
+  activityLabel,
+  borrowerRecordLine,
+  formatDate,
+  timeAgo,
+} from './format';
 
 describe('calendar dates (date picker <-> loan dates)', () => {
   it('round-trips every day for three years, leap day included', () => {
@@ -91,5 +96,25 @@ describe('automation activity, worded for whoever is looking', () => {
       activityLabel({ ...toLender, kind: 'notification_failed' }).text,
     ).toBe('Couldn’t notify lender');
     expect(activityLabel(reminder).text).toBe('Overdue reminder sent by email');
+  });
+});
+
+describe('borrower record, in a line', () => {
+  it('reads plainly for every case', () => {
+    expect(borrowerRecordLine({ borrowed: 0, late: 0 })).toBe(
+      'First time borrowing on LendLoop',
+    );
+    expect(borrowerRecordLine({ borrowed: 1, late: 0 })).toBe(
+      'Borrowed once, back on time',
+    );
+    expect(borrowerRecordLine({ borrowed: 5, late: 0 })).toBe(
+      'Borrowed 5 times, all back on time',
+    );
+    expect(borrowerRecordLine({ borrowed: 1, late: 1 })).toBe(
+      'Borrowed once, and it came back late',
+    );
+    expect(borrowerRecordLine({ borrowed: 5, late: 2 })).toBe(
+      'Borrowed 5 times, 2 came back late',
+    );
   });
 });

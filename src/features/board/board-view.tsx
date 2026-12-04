@@ -42,6 +42,10 @@ const ToolDetails = dynamic(
   () => import('./tool-details').then((module) => module.ToolDetails),
   { ssr: false },
 );
+const LenderProfile = dynamic(
+  () => import('./lender-profile').then((module) => module.LenderProfile),
+  { ssr: false },
+);
 
 type BoardTool = FunctionReturnType<typeof api.tools.listBoard>[number];
 
@@ -74,6 +78,9 @@ export function BoardView() {
     : null;
   // Mounted (and so downloaded) from the first sign someone wants a tool.
   const [isDetailsWanted, setIsDetailsWanted] = useState(viewingId !== null);
+  // A lender's profile, picked by one of their tools (see people.ts).
+  const [profileOf, setProfileOf] = useState<BoardTool | null>(null);
+  const [isProfileWanted, setIsProfileWanted] = useState(false);
 
   // History API, not the router: opening a tool needs no server round trip.
   const setViewingId = (id: string | null) => {
@@ -96,6 +103,20 @@ export function BoardView() {
     router.replace(search ? `${pathname}?${search}` : pathname, {
       scroll: false,
     });
+  };
+
+  // Drops the category filter if it hides the tool.
+  const openTool = (toolId: string) => {
+    setProfileOf(null);
+    setIsDetailsWanted(true);
+    if (tools?.some((tool) => tool._id === toolId)) {
+      setViewingId(toolId);
+      return;
+    }
+    const params = new URLSearchParams(searchParams);
+    params.delete('category');
+    params.set('tool', toolId);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
   const shown = tools?.filter(
@@ -207,6 +228,10 @@ export function BoardView() {
                   isAdmin={me?.role === 'admin'}
                   onRequest={() => setRequesting(tool)}
                   onRemove={() => setRemoving(tool)}
+                  onLender={() => {
+                    setIsProfileWanted(true);
+                    setProfileOf(tool);
+                  }}
                   onView={() => {
                     setIsDetailsWanted(true);
                     setViewingId(tool._id);
@@ -230,6 +255,25 @@ export function BoardView() {
             setViewingId(null);
             setRequesting(viewing);
           }}
+          onLender={() => {
+            setViewingId(null);
+            setIsProfileWanted(true);
+            setProfileOf(viewing);
+          }}
+        />
+      ) : null}
+      {isProfileWanted ? (
+        <LenderProfile
+          toolId={profileOf?._id ?? null}
+          name={
+            profileOf
+              ? profileOf.isMine
+                ? 'Your profile'
+                : profileOf.owner.displayName
+              : 'Lender'
+          }
+          onClose={() => setProfileOf(null)}
+          onOpenTool={openTool}
         />
       ) : null}
       <RequestDialog tool={requesting} onClose={() => setRequesting(null)} />
@@ -305,6 +349,7 @@ function ToolRow({
   isAdmin,
   onRequest,
   onRemove,
+  onLender,
   onView,
   onViewIntent,
 }: {
@@ -312,6 +357,7 @@ function ToolRow({
   isAdmin: boolean;
   onRequest: () => void;
   onRemove: () => void;
+  onLender: () => void;
   onView: () => void;
   onViewIntent: () => void;
 }) {
@@ -352,7 +398,18 @@ function ToolRow({
       </td>
       <td data-label="Lender" className="whitespace-nowrap">
         <span className="text-ink inline-flex items-center gap-1.5">
-          {tool.isMine ? 'You' : tool.owner.displayName}
+          <button
+            type="button"
+            onClick={onLender}
+            className="rounded-[2px] decoration-1 underline-offset-4 hover:underline"
+            aria-label={
+              tool.isMine
+                ? 'Your profile'
+                : `${tool.owner.displayName}’s profile`
+            }
+          >
+            {tool.isMine ? 'You' : tool.owner.displayName}
+          </button>
           {tool.owner.isTrustedLender ? (
             <BadgeCheck
               className="text-green size-4"

@@ -11,7 +11,9 @@ import {
   EmptyState,
   PageHeader,
   SkeletonRows,
+  cx,
 } from '@/components/ui/primitives';
+import { borrowerRecordLine } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 import {
@@ -161,6 +163,18 @@ function LoanTable({
                   loan={loan}
                   person={{ label: 'by', ...loan.borrower }}
                 >
+                  {loan.borrowerRecord ? (
+                    <p
+                      className={cx(
+                        'mt-1 text-sm',
+                        loan.borrowerRecord.late > 0
+                          ? 'text-ink font-medium'
+                          : 'text-ink-2',
+                      )}
+                    >
+                      {borrowerRecordLine(loan.borrowerRecord)}
+                    </p>
+                  ) : null}
                   {loan.note ? (
                     <blockquote className="text-ink-2 border-rule mt-2 max-w-[52ch] border-l-2 pl-3 text-sm whitespace-pre-line">
                       {loan.note}

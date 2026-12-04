@@ -120,8 +120,40 @@ export const myRequestView = v.object({
   lender: personView,
 });
 
+/** Totals only: never who lent to them, what, or when. */
+export const borrowerRecordView = v.object({
+  borrowed: v.number(),
+  late: v.number(),
+});
+
 export const incomingRequestView = v.object({
   ...loanBase,
   note: v.optional(v.string()),
   borrower: personView,
+  /** On pending requests only: what the lender needs to decide. */
+  borrowerRecord: v.optional(borrowerRecordView),
+});
+
+/** A lender as other neighbours see them: first name, totals, listings. */
+export const lenderProfileView = v.object({
+  displayName: v.string(),
+  isTrustedLender: v.boolean(),
+  isYou: v.boolean(),
+  memberSince: v.number(),
+  lent: v.number(),
+  answers: v.union(
+    v.literal('hour'),
+    v.literal('few_hours'),
+    v.literal('day'),
+    v.null(),
+  ),
+  listings: v.array(
+    v.object({
+      _id: v.id('tools'),
+      name: v.string(),
+      category: categoryValidator,
+      cover: v.union(photoView, v.null()),
+      isAvailable: v.boolean(),
+    }),
+  ),
 });
