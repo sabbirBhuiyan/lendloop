@@ -73,6 +73,35 @@ export function Chip({
   return <span className={cx('chip', CHIP[tone], className)}>{children}</span>;
 }
 
+/** A section's title, its count as a badge, and an optional hint below. */
+export function SectionHeading({
+  id,
+  title,
+  count,
+  hint,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+  hint?: string;
+}) {
+  return (
+    <div className="mb-4">
+      <h2 id={id} className="text-title flex items-center gap-2.5">
+        {title}
+        {/* Read as "Out with you 2"; flex drops the space visually. */}
+        {count !== undefined ? ' ' : null}
+        {count !== undefined ? (
+          <span className="bg-ink text-paper font-body num inline-grid h-6 min-w-6 place-items-center rounded-[var(--radius-pill)] px-2 text-xs font-semibold tracking-normal">
+            {count}
+          </span>
+        ) : null}
+      </h2>
+      {hint ? <p className="text-muted mt-1 text-sm">{hint}</p> : null}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   description,

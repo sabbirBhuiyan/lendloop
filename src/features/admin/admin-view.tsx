@@ -17,6 +17,7 @@ import {
   Chip,
   EmptyState,
   PageHeader,
+  SectionHeading,
   SkeletonRows,
   cx,
 } from '@/components/ui/primitives';
@@ -70,17 +71,17 @@ export function AdminView() {
 function Section({
   id,
   title,
+  count,
   children,
 }: {
   id: string;
   title: string;
+  count?: number;
   children: ReactNode;
 }) {
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="text-title mb-4">
-        {title}
-      </h2>
+      <SectionHeading id={id} title={title} count={count} />
       {children}
     </section>
   );
@@ -275,7 +276,7 @@ function AllLoans() {
       ]),
   );
   return (
-    <Section id="loans-heading" title={`All loans (${loans.length})`}>
+    <Section id="loans-heading" title="All loans" count={loans.length}>
       {loans.length === 0 ? (
         <EmptyState title="No loans yet">
           Requests appear here as soon as a neighbour makes one.

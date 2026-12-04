@@ -10,6 +10,7 @@ import {
   Button,
   EmptyState,
   PageHeader,
+  SectionHeading,
   SkeletonRows,
   cx,
 } from '@/components/ui/primitives';
@@ -17,10 +18,11 @@ import { borrowerRecordLine } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 import {
-  ActivityList,
+  LoanColumns,
   LoanDates,
   LoanStatusChip,
   LoanToolCell,
+  LoanUpdates,
 } from './loan-card';
 
 type IncomingLoan = FunctionReturnType<typeof api.loans.listIncoming>[number];
@@ -39,7 +41,7 @@ export function IncomingView() {
     <>
       <PageHeader
         title="Incoming requests"
-        description="Requests to borrow your tools. Approving one declines any overlapping request for you."
+        description="Requests to borrow your tools, and the loans that came from them."
       />
       {loans === undefined ? (
         <SkeletonRows />
@@ -59,10 +61,12 @@ export function IncomingView() {
         <div className="space-y-12">
           {pending.length > 0 ? (
             <section aria-labelledby="awaiting-heading">
-              <h2 id="awaiting-heading" className="text-title mb-4">
-                Waiting for your answer{' '}
-                <span className="num text-muted text-lg">{pending.length}</span>
-              </h2>
+              <SectionHeading
+                id="awaiting-heading"
+                title="Waiting for your answer"
+                count={pending.length}
+                hint="Approving one declines any request for overlapping dates."
+              />
               <LoanTable
                 loans={pending}
                 caption="Requests waiting for your answer"
@@ -99,9 +103,7 @@ export function IncomingView() {
 
           {others.length > 0 ? (
             <section aria-labelledby="history-heading">
-              <h2 id="history-heading" className="text-title mb-4">
-                Loans and history
-              </h2>
+              <SectionHeading id="history-heading" title="Loans and history" />
               <LoanTable
                 loans={others}
                 caption="Loans and history"
@@ -142,8 +144,9 @@ function LoanTable({
 }) {
   return (
     <div className="sheet overflow-x-clip">
-      <table className="ruled-table">
+      <table className="ruled-table md:table-fixed">
         <caption className="visually-hidden">{caption}</caption>
+        <LoanColumns action="w-60" />
         <thead>
           <tr>
             <th scope="col">Tool</th>
@@ -189,8 +192,8 @@ function LoanTable({
                 <LoanStatusChip loan={loan} />
               </td>
               <td data-label="Updates" data-wide>
-                <ActivityList
-                  items={loan.activity}
+                <LoanUpdates
+                  loan={loan}
                   viewer={{ as: 'lender', other: loan.borrower.displayName }}
                 />
               </td>

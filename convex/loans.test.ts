@@ -148,6 +148,30 @@ describe('returns and cancellations', () => {
     return { ...context, loanId };
   }
 
+  it('both sides see when it was asked for, answered and returned', async () => {
+    const { lender, borrower, loanId } = await approvedLoan();
+    vi.setSystemTime(new Date('2026-06-11T09:00:00Z'));
+    await lender.as.mutation(api.loans.markReturned, { loanId });
+
+    const [mine] = await borrower.as.query(api.loans.listMine, {});
+    const [theirs] = await lender.as.query(api.loans.listIncoming, {});
+    for (const loan of [mine, theirs]) {
+      // The test clock ticks a millisecond or so per call.
+      expect(loan?.requestedAt).toBeCloseTo(
+        Date.parse('2026-06-10T12:00:00Z'),
+        -1,
+      );
+      expect(loan?.decidedAt).toBeCloseTo(
+        Date.parse('2026-06-10T12:00:00Z'),
+        -1,
+      );
+      expect(loan?.returnedAt).toBeCloseTo(
+        Date.parse('2026-06-11T09:00:00Z'),
+        -1,
+      );
+    }
+  });
+
   it('a tool that has not come back cannot be lent again until returned', async () => {
     const { t, lender, stranger, loanId, toolId } = await approvedLoan();
     vi.setSystemTime(new Date('2026-06-14T12:00:00Z')); // due 11 Jun, still out

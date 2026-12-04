@@ -1,4 +1,9 @@
-import type { ActivityKind, LoanStatus } from '@convex/lib/domain';
+import { daysBetween } from '@convex/lib/dates';
+import type {
+  ActivityKind,
+  DeclineReason,
+  LoanStatus,
+} from '@convex/lib/domain';
 
 import type { ChipTone } from '@/components/ui/primitives';
 
@@ -202,4 +207,102 @@ export function loanFilterOf(loan: {
   if (loan.status !== 'approved') return 'closed';
   if (loan.phase === 'overdue') return 'overdue';
   return loan.phase === 'active' ? 'out' : 'upcoming';
+}
+
+const inDays = (days: number) =>
+  days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+
+/** For a borrower: when an approved loan starts, or when it's due back. */
+export function dueLine(
+  loan: { phase: Phase; startDate: string; endDate: string },
+  today: string,
+): string | null {
+  if (loan.phase === 'upcoming') {
+    const days = daysBetween(today, loan.startDate);
+    return days <= 1
+      ? `Starts ${inDays(days)}`
+      : `Starts in ${days} days, ${formatDate(loan.startDate)}`;
+  }
+  if (loan.phase === 'active') {
+    const days = daysBetween(today, loan.endDate);
+    return days <= 1
+      ? `Due back ${inDays(days)}`
+      : `Due back in ${days} days, ${formatDate(loan.endDate)}`;
+  }
+  if (loan.phase === 'overdue') {
+    const days = daysBetween(loan.endDate, today);
+    return `Overdue by ${days === 1 ? 'a day' : `${days} days`}`;
+  }
+  return null;
+}
+
+export type TimelineEntry = {
+  key: string;
+  text: string;
+  at: number;
+  isProblem: boolean;
+};
+
+const DECLINED_BY_SYSTEM: Partial<Record<DeclineReason, string>> = {
+  conflict: 'Declined: overlapping dates went to another request',
+  listing_removed: 'Declined: the listing was taken down',
+};
+
+/** Everything that happened to a loan, newest first, worded for the viewer. */
+export function loanTimeline(
+  loan: {
+    status: LoanStatus;
+    declineReason?: DeclineReason;
+    requestedAt: number;
+    decidedAt?: number;
+    returnedAt?: number;
+    activity: ActivityItem[];
+  },
+  viewer?: ActivityViewer,
+): TimelineEntry[] {
+  const lender =
+    viewer?.as === 'lender' ? 'You' : viewer ? viewer.other : 'The lender';
+  const borrower =
+    viewer?.as === 'borrower' ? 'You' : viewer ? viewer.other : 'The borrower';
+  const entries: TimelineEntry[] = [
+    {
+      key: 'requested',
+      text: `${borrower} asked to borrow it`,
+      at: loan.requestedAt,
+      isProblem: false,
+    },
+  ];
+  if (loan.decidedAt !== undefined) {
+    const decided =
+      loan.status === 'cancelled'
+        ? `${borrower} withdrew the request`
+        : loan.status === 'declined'
+          ? (DECLINED_BY_SYSTEM[loan.declineReason ?? 'owner_declined'] ??
+            `${lender} declined`)
+          : `${lender} approved`;
+    entries.push({
+      key: 'decided',
+      text: decided,
+      at: loan.decidedAt,
+      isProblem: false,
+    });
+  }
+  if (loan.returnedAt !== undefined) {
+    entries.push({
+      key: 'returned',
+      text: 'Marked returned',
+      at: loan.returnedAt,
+      isProblem: false,
+    });
+  }
+  for (const item of loan.activity) {
+    const label = activityLabel(item, viewer);
+    entries.push({
+      key: `${item.kind}-${item.occurredAt}`,
+      text: label.text,
+      at: item.occurredAt,
+      isProblem: label.isProblem,
+    });
+  }
+  return entries.sort((a, b) => b.at - a.at);
 }

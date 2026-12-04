@@ -110,7 +110,11 @@ const loanBase = {
   endDate: v.string(),
   status: loanStatusValidator,
   phase: loanPhaseView,
+  toolId: v.id('tools'),
   tool: toolSummaryView,
+  requestedAt: v.number(),
+  decidedAt: v.optional(v.number()),
+  returnedAt: v.optional(v.number()),
   activity: v.array(activityView),
 };
 

@@ -35,6 +35,16 @@ import { enforceRateLimit } from './lib/rateLimits';
 import { incomingRequestView, myRequestView } from './lib/views';
 
 const LIST_LIMIT = 100;
+/** Enough for a loan's whole story: a handful of emails and reminders. */
+const ACTIVITY_LIMIT = 20;
+
+function loanTimes(loan: Doc<'loans'>) {
+  return {
+    requestedAt: loan._creationTime,
+    ...(loan.decidedAt !== undefined ? { decidedAt: loan.decidedAt } : {}),
+    ...(loan.returnedAt !== undefined ? { returnedAt: loan.returnedAt } : {}),
+  };
+}
 
 /**
  * Load a loan the viewer may see. Loans are private, so a loan that exists
@@ -280,9 +290,11 @@ export const listMine = userQuery({
         status: loan.status,
         phase: loanPhase(loan, today),
         ...(loan.declineReason ? { declineReason: loan.declineReason } : {}),
+        toolId: loan.toolId,
         tool: await toolSummary(ctx, loan.toolId),
         lender: await publicPerson(ctx, loan.ownerId),
-        activity: await recentActivity(ctx, loan._id),
+        ...loanTimes(loan),
+        activity: await recentActivity(ctx, loan._id, ACTIVITY_LIMIT),
       })),
     );
   },
@@ -307,9 +319,11 @@ export const listIncoming = userQuery({
         status: loan.status,
         phase: loanPhase(loan, today),
         ...(loan.note ? { note: loan.note } : {}),
+        toolId: loan.toolId,
         tool: await toolSummary(ctx, loan.toolId),
         borrower: await publicPerson(ctx, loan.borrowerId),
-        activity: await recentActivity(ctx, loan._id),
+        ...loanTimes(loan),
+        activity: await recentActivity(ctx, loan._id, ACTIVITY_LIMIT),
         // Only while there's a decision; this query is lender-only.
         ...(loan.status === 'requested'
           ? {
