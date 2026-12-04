@@ -161,3 +161,16 @@ export const lenderProfileView = v.object({
     }),
   ),
 });
+
+/** One loan, as little as a live pop-up needs to say what changed. */
+const noticeView = v.object({
+  _id: v.id('loans'),
+  status: loanStatusValidator,
+  toolName: v.string(),
+  /** The other party's first name. */
+  otherName: v.string(),
+});
+export const loanNoticesView = v.object({
+  mine: v.array(noticeView),
+  incoming: v.array(noticeView),
+});

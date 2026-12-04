@@ -32,11 +32,17 @@ import {
 } from './lib/policy';
 import { borrowingRecord } from './lib/track';
 import { enforceRateLimit } from './lib/rateLimits';
-import { incomingRequestView, myRequestView } from './lib/views';
+import {
+  incomingRequestView,
+  loanNoticesView,
+  myRequestView,
+} from './lib/views';
 
 const LIST_LIMIT = 100;
 /** Enough for a loan's whole story: a handful of emails and reminders. */
 const ACTIVITY_LIMIT = 20;
+/** Loans per side watched for live pop-ups; status changes land on recent ones. */
+const NOTICE_LIMIT = 30;
 
 function loanTimes(loan: Doc<'loans'>) {
   return {
@@ -336,5 +342,40 @@ export const listIncoming = userQuery({
           : {}),
       })),
     );
+  },
+});
+
+/**
+ * Both sides' newest loans, reduced to status, tool and the other party's
+ * first name. Small on purpose: every signed-in page subscribes to it.
+ */
+export const notices = userQuery({
+  args: {},
+  returns: loanNoticesView,
+  handler: async (ctx) => {
+    const [mine, incoming] = await Promise.all([
+      ctx.db
+        .query('loans')
+        .withIndex('by_borrower', (q) => q.eq('borrowerId', ctx.viewer._id))
+        .order('desc')
+        .take(NOTICE_LIMIT),
+      ctx.db
+        .query('loans')
+        .withIndex('by_owner', (q) => q.eq('ownerId', ctx.viewer._id))
+        .order('desc')
+        .take(NOTICE_LIMIT),
+    ]);
+    const toNotice = async (loan: Doc<'loans'>, otherId: Id<'users'>) => ({
+      _id: loan._id,
+      status: loan.status,
+      toolName: (await ctx.db.get('tools', loan.toolId))?.name ?? 'a tool',
+      otherName: (await publicPerson(ctx, otherId)).displayName,
+    });
+    return {
+      mine: await Promise.all(mine.map((loan) => toNotice(loan, loan.ownerId))),
+      incoming: await Promise.all(
+        incoming.map((loan) => toNotice(loan, loan.borrowerId)),
+      ),
+    };
   },
 });

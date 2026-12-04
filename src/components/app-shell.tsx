@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
+import { LoanNotices } from '@/features/loans/loan-notices';
 import { appErrorOf, reportError } from '@/lib/report-error';
 
 import { ConnectionNotice } from './connection-notice';
@@ -81,7 +82,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </section>
         </Unauthenticated>
         <Authenticated>
-          <EnsureUser>{children}</EnsureUser>
+          <EnsureUser>
+            {children}
+            <LoanNotices />
+          </EnsureUser>
         </Authenticated>
       </main>
       <Authenticated>

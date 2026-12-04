@@ -243,6 +243,38 @@ describe('views are scoped to the viewer', () => {
     expect(await stranger.as.query(api.loans.listMine, {})).toHaveLength(0);
     expect(await stranger.as.query(api.loans.listIncoming, {})).toHaveLength(0);
   });
+
+  it('gives live notices only status, tool and the other first name', async () => {
+    const { lender, borrower, stranger, requestAs } = await scenario();
+    const loanId = await requestAs(borrower);
+
+    const forLender = await lender.as.query(api.loans.notices, {});
+    expect(forLender).toEqual({
+      mine: [],
+      incoming: [
+        {
+          _id: loanId,
+          status: 'requested',
+          toolName: 'Cordless drill',
+          otherName: 'Sam',
+        },
+      ],
+    });
+    await lender.as.mutation(api.loans.approve, { loanId });
+    const forBorrower = await borrower.as.query(api.loans.notices, {});
+    expect(forBorrower.mine).toEqual([
+      {
+        _id: loanId,
+        status: 'approved',
+        toolName: 'Cordless drill',
+        otherName: 'Maya',
+      },
+    ]);
+    expect(await stranger.as.query(api.loans.notices, {})).toEqual({
+      mine: [],
+      incoming: [],
+    });
+  });
 });
 
 describe('edge cases', () => {
