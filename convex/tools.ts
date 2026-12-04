@@ -16,6 +16,7 @@ import {
   pendingLoansForTool,
   publicPerson,
 } from './lib/model';
+import { deleteToolPhotos, photoViews, setToolPhotos } from './lib/photos';
 import { canManageTool } from './lib/policy';
 import { enforceRateLimit } from './lib/rateLimits';
 import { categoryValidator, conditionValidator } from './lib/validators';
@@ -96,6 +97,10 @@ export const listBoard = userQuery({
           description: tool.description,
           owner: await publicPerson(ctx, tool.ownerId),
           isMine: tool.ownerId === ctx.viewer._id,
+          // Other neighbours get no photo ids: nothing to act on.
+          photos: (await photoViews(ctx, tool._id)).map(
+            ({ url, width, height }) => ({ url, width, height }),
+          ),
           availability: toolAvailability(approved, today),
           // Dates only: who borrowed it is none of the viewer's business.
           // A loan that hasn't come back holds the tool through today.
@@ -137,6 +142,7 @@ export const listMine = userQuery({
         category: tool.category,
         condition: tool.condition,
         description: tool.description,
+        photos: await photoViews(ctx, tool._id),
         availability: toolAvailability(
           await approvedLoansForTool(ctx, tool._id),
           today,
@@ -152,6 +158,11 @@ const toolFields = {
   category: categoryValidator,
   condition: conditionValidator,
   description: v.string(),
+  /**
+   * The listing's photos in order, cover first: the caller's own uploads
+   * (photos.upload). On update, leaving it out keeps the photos as they are.
+   */
+  photoIds: v.optional(v.array(v.id('toolPhotos'))),
 };
 
 function cleanToolInput(input: { name: string; description: string }) {
@@ -171,7 +182,7 @@ function cleanToolInput(input: { name: string; description: string }) {
 export const create = userMutation({
   args: toolFields,
   returns: v.id('tools'),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { photoIds, ...args }) => {
     const cleaned = cleanToolInput(args);
     const active = await ctx.db
       .query('tools')
@@ -186,20 +197,22 @@ export const create = userMutation({
       );
     }
     await enforceRateLimit(ctx, 'listingWrite', ctx.viewer._id);
-    return await ctx.db.insert('tools', {
+    const toolId = await ctx.db.insert('tools', {
       ...args,
       ...cleaned,
       ownerId: ctx.viewer._id,
       status: 'active',
       updatedAt: Date.now(),
     });
+    if (photoIds) await setToolPhotos(ctx, ctx.viewer._id, toolId, photoIds);
+    return toolId;
   },
 });
 
 export const update = userMutation({
   args: { toolId: v.id('tools'), ...toolFields },
   returns: v.null(),
-  handler: async (ctx, { toolId, ...fields }) => {
+  handler: async (ctx, { toolId, photoIds, ...fields }) => {
     const tool = await getActiveTool(ctx, toolId);
     if (!canManageTool(ctx.viewer, tool)) {
       throw appError('FORBIDDEN', 'You can only edit your own listings.');
@@ -211,6 +224,7 @@ export const update = userMutation({
       ...cleaned,
       updatedAt: Date.now(),
     });
+    if (photoIds) await setToolPhotos(ctx, ctx.viewer._id, toolId, photoIds);
     return null;
   },
 });
@@ -236,6 +250,7 @@ export const remove = userMutation({
       status: 'deleted',
       updatedAt: Date.now(),
     });
+    await deleteToolPhotos(ctx, toolId);
     log.info('tool.deleted', { toolId, ownerId: ctx.viewer._id });
     return null;
   },

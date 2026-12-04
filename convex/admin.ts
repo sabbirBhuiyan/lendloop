@@ -16,6 +16,7 @@ import {
 import { eventIdFor } from './lib/outbox';
 import { getConfig } from './lib/config';
 import { log } from './lib/log';
+import { deleteToolPhotos } from './lib/photos';
 
 function isOutboundConfigured(): boolean {
   try {
@@ -131,6 +132,8 @@ export const removeTool = adminMutation({
       status: 'removed',
       updatedAt: Date.now(),
     });
+    // A removed listing's photos may be the very reason it was removed.
+    await deleteToolPhotos(ctx, tool._id);
     await ctx.db.insert('auditLog', {
       actorId: ctx.viewer._id,
       action: 'tool.removed_by_admin',

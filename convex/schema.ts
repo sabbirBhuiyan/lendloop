@@ -53,6 +53,28 @@ export default defineSchema({
     .index('by_status_category', ['status', 'category'])
     .index('by_owner_status', ['ownerId', 'status']),
 
+  /**
+   * A listing's photos, up to three. A row exists only for a file that
+   * passed the upload checks and had its metadata stripped (photos.ts), so
+   * nothing unchecked is ever served. Until the listing is saved, `toolId`
+   * is unset; unsaved uploads are swept after an hour.
+   */
+  toolPhotos: defineTable({
+    ownerId: v.id('users'),
+    storageId: v.id('_storage'),
+    toolId: v.optional(v.id('tools')),
+    /** Random and unguessable: the photo's address (GET /photos/<key>). */
+    key: v.string(),
+    /** Order on the listing; 0 is the cover. */
+    position: v.number(),
+    width: v.number(),
+    height: v.number(),
+  })
+    // A listing's photos; with toolId unset, unsaved uploads by age.
+    .index('by_tool', ['toolId'])
+    .index('by_owner_tool', ['ownerId', 'toolId'])
+    .index('by_key', ['key']),
+
   /** A borrow request; becomes a loan once approved. */
   loans: defineTable({
     toolId: v.id('tools'),

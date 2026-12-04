@@ -23,4 +23,13 @@ crons.interval(
   {},
 );
 
+// Photos uploaded but never saved to a listing (a closed tab) are deleted
+// after an hour; see photos.ts.
+crons.interval(
+  'sweep unsaved photos',
+  { minutes: 30 },
+  internal.photos.sweepPending,
+  {},
+);
+
 export default crons;

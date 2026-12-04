@@ -21,6 +21,7 @@ import {
   recentActivity,
 } from './lib/model';
 import { enqueueLoanEvent } from './lib/outbox';
+import { coverView } from './lib/photos';
 import {
   canCancelLoan,
   canDecideLoan,
@@ -253,6 +254,7 @@ async function toolSummary(ctx: QueryCtx, toolId: Id<'tools'>) {
         name: tool.name,
         category: tool.category,
         isListed: tool.status === 'active',
+        cover: await coverView(ctx, toolId),
       }
     : null;
 }

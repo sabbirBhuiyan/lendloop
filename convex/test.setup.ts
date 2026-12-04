@@ -15,6 +15,7 @@ export const TEST_SECRETS = {
 
 export function setupEnv(): void {
   process.env.APP_URL = 'http://localhost:3000';
+  process.env.CONVEX_SITE_URL = 'http://convex.test';
   process.env.LENDLOOP_TIMEZONE = 'UTC';
   process.env.N8N_LOAN_EVENTS_WEBHOOK_URL =
     'http://n8n.test/webhook/lendloop/loan-events';

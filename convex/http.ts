@@ -7,6 +7,11 @@ import { computeToday } from './lib/clock';
 import { getConfig, inboundSecrets } from './lib/config';
 import { errorFields, log, type LogFields } from './lib/log';
 import { SIGNATURE_HEADER, verifyRequest } from './lib/signature';
+import {
+  preflight as photoPreflight,
+  serve as servePhoto,
+  upload as uploadPhoto,
+} from './photos';
 
 const MAX_BODY_BYTES = 16 * 1024;
 export const REQUEST_ID_HEADER = 'x-request-id';
@@ -237,5 +242,10 @@ http.route({
     }),
   ),
 });
+
+/** Photo uploads from the signed-in app, and the photos (see photos.ts). */
+http.route({ path: '/photos', method: 'POST', handler: uploadPhoto });
+http.route({ path: '/photos', method: 'OPTIONS', handler: photoPreflight });
+http.route({ pathPrefix: '/photos/', method: 'GET', handler: servePhoto });
 
 export default http;

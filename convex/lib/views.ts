@@ -46,14 +46,31 @@ export const loanPhaseView = v.union(
   v.literal('closed'),
 );
 
+/** A listing photo for other neighbours: where it is and its shape. */
+export const photoView = v.object({
+  url: v.string(),
+  width: v.number(),
+  height: v.number(),
+});
+
 export const toolSummaryView = v.union(
   v.null(),
   v.object({
     name: v.string(),
     category: categoryValidator,
     isListed: v.boolean(),
+    /** The listing's cover photo, to recognise the tool at a glance. */
+    cover: v.union(photoView, v.null()),
   }),
 );
+
+/** The owner's own photos also carry their id, to keep or drop them on edit. */
+export const ownPhotoView = v.object({
+  _id: v.id('toolPhotos'),
+  url: v.string(),
+  width: v.number(),
+  height: v.number(),
+});
 
 export const boardToolView = v.object({
   _id: v.id('tools'),
@@ -63,6 +80,8 @@ export const boardToolView = v.object({
   description: v.string(),
   owner: personView,
   isMine: v.boolean(),
+  /** Cover first; empty when the lender added none. */
+  photos: v.array(photoView),
   availability: availabilityView,
   /** Days the tool is taken; `isLate`: out past its end date, held through today. */
   bookedPeriods: v.array(
@@ -80,6 +99,7 @@ export const myToolView = v.object({
   category: categoryValidator,
   condition: conditionValidator,
   description: v.string(),
+  photos: v.array(ownPhotoView),
   availability: availabilityView,
   pendingRequestCount: v.number(),
 });

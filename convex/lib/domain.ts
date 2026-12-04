@@ -94,4 +94,11 @@ export const LIMITS = {
   maxAdvanceDays: 90,
   maxActiveListingsPerUser: 50,
   maxOpenRequestsPerUser: 10,
+  maxPhotosPerTool: 3,
+  /** Uploaded but not yet saved to a listing: one form's worth, plus slack. */
+  maxPendingPhotos: 6,
+  /** The browser sends about 0.4 to 0.8 MB (2048 px WebP or JPEG); this is the hard cap. */
+  photoMaxBytes: 2_000_000,
+  photoMinSide: 200,
+  photoMaxSide: 2048,
 } as const;
