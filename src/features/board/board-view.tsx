@@ -36,10 +36,10 @@ import {
 import { Period } from '@/features/shared/period';
 import { formatDate } from '@/lib/format';
 
-// The photo viewer (and its gallery) loads when it's first reached for, not
-// with the board.
-const PhotoViewer = dynamic(
-  () => import('./photo-viewer').then((module) => module.PhotoViewer),
+// The tool panel (and its photo gallery) loads when it's first reached for,
+// not with the board.
+const ToolDetails = dynamic(
+  () => import('./tool-details').then((module) => module.ToolDetails),
   { ssr: false },
 );
 
@@ -67,9 +67,26 @@ export function BoardView() {
   const find = useDeferredValue(query.trim().toLowerCase());
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
   const [removing, setRemoving] = useState<BoardTool | null>(null);
-  const [viewing, setViewing] = useState<BoardTool | null>(null);
-  // Mounted (and so downloaded) from the first sign someone wants photos.
-  const [isViewerWanted, setIsViewerWanted] = useState(false);
+  // The open tool lives in the URL (?tool=<id>), so a link to it opens it.
+  const viewingId = searchParams.get('tool');
+  const viewing = viewingId
+    ? (tools?.find((tool) => tool._id === viewingId) ?? null)
+    : null;
+  // Mounted (and so downloaded) from the first sign someone wants a tool.
+  const [isDetailsWanted, setIsDetailsWanted] = useState(viewingId !== null);
+
+  // History API, not the router: opening a tool needs no server round trip.
+  const setViewingId = (id: string | null) => {
+    const params = new URLSearchParams(window.location.search);
+    if (id) params.set('tool', id);
+    else params.delete('tool');
+    const search = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      search ? `${pathname}?${search}` : pathname,
+    );
+  };
 
   const setCategory = (next: ToolCategory | undefined) => {
     const params = new URLSearchParams(searchParams);
@@ -191,11 +208,11 @@ export function BoardView() {
                   onRequest={() => setRequesting(tool)}
                   onRemove={() => setRemoving(tool)}
                   onView={() => {
-                    setIsViewerWanted(true);
-                    setViewing(tool);
+                    setIsDetailsWanted(true);
+                    setViewingId(tool._id);
                   }}
                   onViewIntent={() => {
-                    setIsViewerWanted(true);
+                    setIsDetailsWanted(true);
                     preloadPhoto(tool.photos[0], GALLERY_SIZES);
                   }}
                 />
@@ -205,18 +222,14 @@ export function BoardView() {
         </div>
       )}
 
-      {isViewerWanted ? (
-        <PhotoViewer
+      {isDetailsWanted ? (
+        <ToolDetails
           tool={viewing}
-          onClose={() => setViewing(null)}
-          onRequest={
-            viewing && !viewing.isMine && !viewing.myPendingRequest
-              ? () => {
-                  setViewing(null);
-                  setRequesting(viewing);
-                }
-              : undefined
-          }
+          onClose={() => setViewingId(null)}
+          onRequest={() => {
+            setViewingId(null);
+            setRequesting(viewing);
+          }}
         />
       ) : null}
       <RequestDialog tool={requesting} onClose={() => setRequesting(null)} />
@@ -314,7 +327,17 @@ function ToolRow({
             onIntent={onViewIntent}
           />
           <div className="min-w-0">
-            <p className="text-ink font-medium">{tool.name}</p>
+            <p>
+              <button
+                type="button"
+                onClick={onView}
+                onPointerEnter={onViewIntent}
+                onFocus={onViewIntent}
+                className="text-ink rounded-[2px] text-left font-medium decoration-1 underline-offset-4 hover:underline"
+              >
+                {tool.name}
+              </button>
+            </p>
             <p className="text-sm">
               {CATEGORY_LABELS[tool.category]},{' '}
               {CONDITION_LABELS[tool.condition].toLowerCase()}

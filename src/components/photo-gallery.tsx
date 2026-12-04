@@ -13,7 +13,7 @@ import {
 import { Button } from './ui/primitives';
 
 /*
- * The big views of a listing's photos: the gallery in the photo viewer and
+ * The big views of a listing's photos: the gallery in the tool panel and
  * the full-screen view. Split from tool-photo.tsx so a page loads this only
  * when someone opens a listing's photos.
  */

@@ -1579,6 +1579,32 @@
     outline-offset: 2px;
   }
 
+  /* A listing's facts in the tool panel: term on the left, the answer on
+     the right; stacked on phones. */
+  .tool-facts {
+    border-top: 1px solid var(--color-rule);
+  }
+  .tool-fact {
+    display: grid;
+    gap: var(--space-3xs) var(--space-md);
+    padding-block: var(--space-sm);
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .tool-fact dt {
+    color: var(--color-muted);
+    font-size: 0.875rem;
+  }
+  .tool-fact dd {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  @media (width >= 30rem) {
+    .tool-fact {
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+      align-items: baseline;
+    }
+  }
+
   .photo-strip {
     display: flex;
     gap: var(--space-2xs);

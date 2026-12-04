@@ -6,12 +6,19 @@ import {
 import { useId, type CSSProperties } from 'react';
 
 /** What each condition promises a borrower, in a line. */
-const CONDITION_NOTES: Record<ToolCondition, string> = {
+export const CONDITION_MEANINGS: Record<ToolCondition, string> = {
   new: 'Never used, or still in its box.',
   like_new: 'Used a few times. No marks, nothing missing.',
   good: 'Used and working well, with light marks from normal use.',
-  fair: 'Works, with visible wear. Mention any quirks below.',
-  worn: 'Heavily used but still does the job. Say what to watch for below.',
+  fair: 'Works, with visible wear.',
+  worn: 'Heavily used but still does the job.',
+};
+
+/** The same, plus a nudge for the person listing a worn tool. */
+const CONDITION_NOTES: Record<ToolCondition, string> = {
+  ...CONDITION_MEANINGS,
+  fair: `${CONDITION_MEANINGS.fair} Mention any quirks below.`,
+  worn: `${CONDITION_MEANINGS.worn} Say what to watch for below.`,
 };
 
 const SEGMENTS = 5;
