@@ -93,7 +93,13 @@ export function MyRequestsView() {
                     ) : null}
                   </td>
                   <td data-label="Updates" data-wide>
-                    <ActivityList items={loan.activity} />
+                    <ActivityList
+                      items={loan.activity}
+                      viewer={{
+                        as: 'borrower',
+                        other: loan.lender.displayName,
+                      }}
+                    />
                   </td>
                   <td className="text-right max-md:text-left">
                     {loan.status === 'requested' ? (

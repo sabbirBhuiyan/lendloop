@@ -13,6 +13,7 @@ import {
   loanChip,
   timeAgo,
   type ActivityItem,
+  type ActivityViewer,
 } from '@/lib/format';
 
 type Phase = 'pending' | 'upcoming' | 'active' | 'overdue' | 'closed';
@@ -91,15 +92,24 @@ export function LoanStatusChip({ loan }: { loan: LoanRowData }) {
   return <Chip tone={chip.tone}>{chip.label}</Chip>;
 }
 
-/** What the automations did for this loan, newest first. */
-export function ActivityList({ items }: { items: ActivityItem[] }) {
+/**
+ * What the automations did for this loan, newest first, worded for whoever
+ * is looking (`viewer`; admins leave it out).
+ */
+export function ActivityList({
+  items,
+  viewer,
+}: {
+  items: ActivityItem[];
+  viewer?: ActivityViewer;
+}) {
   if (items.length === 0) {
     return <span className="text-sm">Nothing yet</span>;
   }
   return (
     <ul className="space-y-1" aria-label="Automation activity">
       {items.map((item) => {
-        const label = activityLabel(item);
+        const label = activityLabel(item, viewer);
         return (
           <li
             key={`${item.kind}-${item.occurredAt}`}

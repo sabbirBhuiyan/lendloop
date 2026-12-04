@@ -175,7 +175,10 @@ function LoanTable({
                 <LoanStatusChip loan={loan} />
               </td>
               <td data-label="Updates" data-wide>
-                <ActivityList items={loan.activity} />
+                <ActivityList
+                  items={loan.activity}
+                  viewer={{ as: 'lender', other: loan.borrower.displayName }}
+                />
               </td>
               <td className="text-right max-md:text-left">
                 {renderAction(loan)}

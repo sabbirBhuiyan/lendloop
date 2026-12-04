@@ -276,7 +276,7 @@ function StatusCell({ tool }: { tool: BoardTool }) {
           <Chip tone="out">Out until {formatDate(availability.until)}</Chip>
         )
       ) : (
-        <Chip tone="in">In</Chip>
+        <Chip tone="in">Available</Chip>
       )}
       {next ? (
         <span className="text-xs">

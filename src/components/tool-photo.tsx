@@ -115,7 +115,7 @@ export function ToolCover({
   onIntent?: () => void;
 }) {
   const cover = photos[0];
-  if (!cover) return <ToolIcon category={category} name={name} />;
+  if (!cover) return <ToolIcon category={category} name={name} isPhotoSize />;
   const thumb = (
     <span className="tool-thumb">
       <Photo photo={cover} alt="" sizes="48px" />

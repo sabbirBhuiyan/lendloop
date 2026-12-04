@@ -114,7 +114,7 @@ export function MyListingsView() {
                         </Chip>
                       )
                     ) : (
-                      <Chip tone="in">In</Chip>
+                      <Chip tone="in">Available</Chip>
                     )}
                   </td>
                   <td data-label="Requests">

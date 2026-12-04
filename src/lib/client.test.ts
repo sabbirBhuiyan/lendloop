@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { addDays } from '../../convex/lib/dates';
 import { dateToIso, isoToDate } from './calendar-dates';
-import { formatDate, timeAgo } from './format';
+import { activityLabel, formatDate, timeAgo } from './format';
 
 describe('calendar dates (date picker <-> loan dates)', () => {
   it('round-trips every day for three years, leap day included', () => {
@@ -35,5 +35,61 @@ describe('formatting', () => {
     expect(timeAgo(now - 5 * 60_000, now)).toBe('5 minutes ago');
     expect(timeAgo(now - 3 * 3_600_000, now)).toBe('3 hours ago');
     expect(timeAgo(now - 86_400_000, now)).toBe('yesterday');
+  });
+});
+
+describe('automation activity, worded for whoever is looking', () => {
+  const at = Date.UTC(2026, 11, 1);
+  const toLender = {
+    kind: 'notification_sent',
+    recipient: 'lender',
+    channel: 'email',
+    occurredAt: at,
+  } as const;
+  const reminder = {
+    kind: 'reminder_sent',
+    channel: 'email',
+    occurredAt: at,
+  } as const;
+  const asLender = { as: 'lender', other: 'Tess' } as const;
+  const asBorrower = { as: 'borrower', other: 'Priya' } as const;
+
+  it('says "you" to the person it was sent to, and names the other side', () => {
+    expect(activityLabel(toLender, asLender).text).toBe(
+      'You were notified by email',
+    );
+    expect(activityLabel(toLender, asBorrower).text).toBe(
+      'Priya notified by email',
+    );
+    expect(activityLabel(reminder, asBorrower).text).toBe(
+      'Overdue reminder sent to you by email',
+    );
+    expect(activityLabel(reminder, asLender).text).toBe(
+      'Overdue reminder sent to Tess by email',
+    );
+  });
+
+  it('keeps problems flagged on both sides', () => {
+    const failed = { ...toLender, kind: 'notification_failed' } as const;
+    expect(activityLabel(failed, asBorrower)).toEqual({
+      text: 'Couldn’t notify Priya',
+      isProblem: true,
+    });
+    const noEmail = {
+      ...toLender,
+      kind: 'notification_undeliverable',
+    } as const;
+    expect(activityLabel(noEmail, asLender)).toEqual({
+      text: 'Your account has no verified email',
+      isProblem: true,
+    });
+  });
+
+  it('uses roles, not names, on the admin page', () => {
+    expect(activityLabel(toLender).text).toBe('Lender notified by email');
+    expect(
+      activityLabel({ ...toLender, kind: 'notification_failed' }).text,
+    ).toBe('Couldn’t notify lender');
+    expect(activityLabel(reminder).text).toBe('Overdue reminder sent by email');
   });
 });

@@ -211,21 +211,31 @@ export function ToolGlyph({
 /**
  * The tool's own icon on a small paper tile at the start of a row: picked
  * from the tool's name when it names something we draw, otherwise its
- * category's icon.
+ * category's icon. `isPhotoSize` matches a photo thumbnail (3rem), for rows
+ * where some tools have photos and some don't, so the names line up.
  */
 export function ToolIcon({
   category,
   name,
+  isPhotoSize = false,
 }: {
   category: ToolCategory;
   name?: string;
+  isPhotoSize?: boolean;
 }) {
   return (
     <span
       aria-hidden
-      className="bg-paper-3 text-ink-2 grid size-9 shrink-0 place-items-center rounded-[var(--radius-pill)]"
+      className={
+        isPhotoSize
+          ? 'bg-paper-3 text-ink-2 grid size-12 shrink-0 place-items-center rounded-[var(--radius-card)]'
+          : 'bg-paper-3 text-ink-2 grid size-9 shrink-0 place-items-center rounded-[var(--radius-pill)]'
+      }
     >
-      <Icon icon={iconFor(category, name)} className="size-5" />
+      <Icon
+        icon={iconFor(category, name)}
+        className={isPhotoSize ? 'size-6' : 'size-5'}
+      />
     </span>
   );
 }

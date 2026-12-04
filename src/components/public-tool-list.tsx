@@ -46,7 +46,7 @@ export function PublicToolList({
           Available now
         </h2>
         <p className="num text-paper text-sm" aria-live="polite">
-          {tools.length} in
+          {tools.length === 1 ? '1 tool' : `${tools.length} tools`}
         </p>
       </div>
 
@@ -66,7 +66,7 @@ export function PublicToolList({
         </p>
       ) : shown.length === 0 ? (
         <p className="px-5 py-10 text-center">
-          Nothing called “{query.trim()}” is in right now.
+          Nothing called “{query.trim()}” is available right now.
         </p>
       ) : (
         <ul
@@ -83,14 +83,14 @@ export function PublicToolList({
                 <p className="text-ink truncate font-medium">{tool.name}</p>
                 <p className="text-sm">{CATEGORY_LABELS[tool.category]}</p>
               </div>
-              <span className="chip chip-in">In</span>
+              <span className="chip chip-in">Available</span>
             </li>
           ))}
         </ul>
       )}
 
       <p className="bg-paper-3 border-rule border-t px-5 py-2.5 text-sm">
-        {hidden > 0 ? `${hidden} more on the board. ` : ''}Live from the board.
+        {hidden > 0 ? `And ${hidden} more. ` : ''}Updates live.
       </p>
     </section>
   );

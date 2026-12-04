@@ -87,7 +87,7 @@ pnpm dev                  # http://localhost:3000
 
 ### Try the whole flow
 
-1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"New request for your …"_ addressed to that neighbour, and your request shows **"Lender notified by email, just now"**.
+1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"New request for your …"_ addressed to that neighbour, and your request shows **"Maya notified by email, just now"** (named for whoever you asked).
 2. To act as a lender, list a tool under **My listings**. Sign in as a second user (another browser profile) and request it. Approve it under **Incoming**.
 3. Overdue reminders:
    ```bash
@@ -100,7 +100,7 @@ pnpm dev                  # http://localhost:3000
    npx convex run users:setRole '{"email":"<your email>","role":"admin"}'
    ```
    The **Admin** tab shows all loans, Trusted Lender grants and revokes (each with an optional reason for the audit log), moderation with a required, audited reason, the audit log, and **automation health**: queued and failed deliveries with a _Retry_ button, and failed n8n runs reported by the error workflow.
-5. Chaos test: `docker compose --env-file n8n/.env stop mailpit`, then make a request. n8n retries 3 times, writes back `failed`, and the loan shows _"Couldn't notify lender"_. The error workflow reports the failed run to the Admin page. `docker compose --env-file n8n/.env start mailpit` restores it.
+5. Chaos test: `docker compose --env-file n8n/.env stop mailpit`, then make a request. n8n retries 3 times, writes back `failed`, and the loan shows _"Couldn't notify Maya"_ on your request (Admin sees _"Couldn't notify lender"_). The error workflow reports the failed run to the Admin page. `docker compose --env-file n8n/.env start mailpit` restores it.
 
 ---
 
@@ -123,7 +123,7 @@ pnpm dev                  # http://localhost:3000
 | Secrets only in env vars / n8n credentials                                                                      | `$env` in Code nodes, SMTP credential rendered at boot, CI guard                                                      |
 | Idempotent write-backs                                                                                          | `convex/automation.ts` (`reminderKey`, `eventId`, `executionId`)                                                      |
 | Retries + error workflow, no silent failures                                                                    | Convex outbox (backoff + dead letter), n8n node retries, `00-error-handler.json`                                      |
-| **Bonus:** automation activity on each loan                                                                     | "Lender notified by email · 2 min ago", "Overdue reminder sent · 2 days ago"                                          |
+| **Bonus:** automation activity on each loan                                                                     | "Priya notified by email, 2 min ago" or "You were notified by email", worded for whoever looks                        |
 | **Bonus:** up to 3 photos per listing (pick, drop or paste), a swipeable gallery and a full-screen view         | `src/features/tools/photo-picker.tsx`, `src/components/photo-gallery.tsx`, `convex/photos.ts` (see [Photos](#photos)) |
 | docker-compose for n8n                                                                                          | `docker-compose.yml` (n8n + Mailpit, auto-provisioned)                                                                |
 

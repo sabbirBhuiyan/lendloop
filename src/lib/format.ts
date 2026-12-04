@@ -44,24 +44,65 @@ export type ActivityItem = {
   occurredAt: number;
 };
 
+/**
+ * Whose page the event is shown on: one side of the loan (`as`), and the
+ * other side's first name, so it reads "You were notified" or "Priya
+ * notified" rather than "Lender notified". Admins see it without one.
+ */
+export type ActivityViewer = { as: 'lender' | 'borrower'; other: string };
+
 /** One automation event, in words. `isProblem` marks what needs a look. */
-export function activityLabel(item: ActivityItem): {
+export function activityLabel(
+  item: ActivityItem,
+  viewer?: ActivityViewer,
+): {
   text: string;
   isProblem: boolean;
 } {
-  const who = item.recipient === 'lender' ? 'Lender' : 'Borrower';
   const via = item.channel ? ` by ${item.channel}` : '';
+  // Reminders always go to the borrower.
+  const recipient =
+    item.kind === 'reminder_sent' || item.kind === 'reminder_failed'
+      ? 'borrower'
+      : item.recipient;
+  const isYou = viewer !== undefined && recipient === viewer.as;
+  const who = viewer
+    ? isYou
+      ? 'you'
+      : viewer.other
+    : recipient === 'lender'
+      ? 'lender'
+      : 'borrower';
+  const Who = isYou ? 'You' : who.charAt(0).toUpperCase() + who.slice(1);
   switch (item.kind) {
     case 'notification_sent':
-      return { text: `${who} notified${via}`, isProblem: false };
+      return {
+        text: isYou ? `You were notified${via}` : `${Who} notified${via}`,
+        isProblem: false,
+      };
     case 'notification_failed':
-      return { text: `Couldn’t notify ${who.toLowerCase()}`, isProblem: true };
+      return { text: `Couldn’t notify ${who}`, isProblem: true };
     case 'notification_undeliverable':
-      return { text: `${who} has no verified email`, isProblem: true };
+      return {
+        text: isYou
+          ? 'Your account has no verified email'
+          : `${Who} has no verified email`,
+        isProblem: true,
+      };
     case 'reminder_sent':
-      return { text: `Overdue reminder sent${via}`, isProblem: false };
+      return {
+        text: viewer
+          ? `Overdue reminder sent to ${who}${via}`
+          : `Overdue reminder sent${via}`,
+        isProblem: false,
+      };
     case 'reminder_failed':
-      return { text: 'Overdue reminder failed', isProblem: true };
+      return {
+        text: viewer
+          ? `Overdue reminder to ${who} failed`
+          : 'Overdue reminder failed',
+        isProblem: true,
+      };
   }
 }
 
