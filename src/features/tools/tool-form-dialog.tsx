@@ -20,6 +20,12 @@ import { FormError } from '@/features/shared/form-error';
 import { usePerform } from '@/lib/use-perform';
 
 import { ConditionScale } from './condition-scale';
+import {
+  PhotoPicker,
+  pastePhotos,
+  usePhotoDraft,
+  type SavedPhoto,
+} from './photo-picker';
 
 export type ToolDraft = {
   _id?: Id<'tools'>;
@@ -27,6 +33,7 @@ export type ToolDraft = {
   category: ToolCategory;
   condition: ToolCondition;
   description: string;
+  photos: SavedPhoto[];
 };
 
 export const EMPTY_TOOL: ToolDraft = {
@@ -34,6 +41,7 @@ export const EMPTY_TOOL: ToolDraft = {
   category: 'power_tools',
   condition: 'good',
   description: '',
+  photos: [],
 };
 
 export function ToolFormDialog({
@@ -52,7 +60,7 @@ export function ToolFormDialog({
       description={
         isEditing
           ? undefined
-          : 'Neighbours see the name, category, condition and description, and your first name. Your email stays private.'
+          : 'Neighbours see the name, category, condition, description and photos, and your first name. Your email stays private.'
       }
     >
       {draft ? (
@@ -74,7 +82,9 @@ function ToolForm({
   const { perform, isBusy, error } = usePerform({ inline: true });
   const [form, setForm] = useState(initial);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [photoProblem, setPhotoProblem] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const photos = usePhotoDraft(initial.photos);
 
   const set = <K extends keyof ToolDraft>(key: K, value: ToolDraft[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -93,21 +103,35 @@ function ToolForm({
       nameRef.current?.focus();
       return;
     }
+    if (photos.hasFailed) {
+      setPhotoProblem('A photo didn’t upload. Try it again, or remove it.');
+      return;
+    }
     const fields = {
       name: form.name,
       category: form.category,
       condition: form.condition,
       description: form.description,
+      photoIds: photos.photoIds,
     };
     const toolId = form._id;
     const result = toolId
       ? await perform('save', () => update({ toolId, ...fields }))
       : await perform('save', () => create(fields));
-    if (result.ok) onDone();
+    if (result.ok) {
+      photos.markSaved();
+      onDone();
+    }
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+    <form
+      onSubmit={onSubmit}
+      // A photo pasted anywhere in the form is added; text pastes as usual.
+      onPaste={(event) => pastePhotos(event, photos)}
+      className="space-y-5"
+      noValidate
+    >
       <Field label="Name" htmlFor="tool-name" error={nameError}>
         <Input
           ref={nameRef}
@@ -158,13 +182,23 @@ function ToolForm({
           onChange={(event) => set('description', event.target.value)}
         />
       </Field>
-      <FormError message={error} />
+      <PhotoPicker draft={photos} />
+      <FormError message={(photos.hasFailed ? photoProblem : null) ?? error} />
       <div className="dialog-actions">
         <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" isPending={isBusy}>
-          {form._id ? 'Save changes' : 'List tool'}
+        {/* Waits for photos still uploading: saving can't skip them. */}
+        <Button
+          type="submit"
+          variant="primary"
+          isPending={isBusy || photos.isUploading}
+        >
+          {photos.isUploading && !isBusy
+            ? 'Adding photos…'
+            : form._id
+              ? 'Save changes'
+              : 'List tool'}
         </Button>
       </div>
     </form>

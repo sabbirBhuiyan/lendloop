@@ -10,6 +10,7 @@ import {
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import { BadgeCheck, Plus } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
@@ -26,9 +27,21 @@ import {
 } from '@/components/ui/primitives';
 import { RemoveToolDialog } from '@/features/admin/remove-tool-dialog';
 import { RequestDialog } from '@/features/loans/request-dialog';
-import { CategoryGlyph, ToolIcon } from '@/components/category-icon';
+import { CategoryGlyph } from '@/components/category-icon';
+import {
+  GALLERY_SIZES,
+  preloadPhoto,
+  ToolCover,
+} from '@/components/tool-photo';
 import { Period } from '@/features/shared/period';
 import { formatDate } from '@/lib/format';
+
+// The photo viewer (and its gallery) loads when it's first reached for, not
+// with the board.
+const PhotoViewer = dynamic(
+  () => import('./photo-viewer').then((module) => module.PhotoViewer),
+  { ssr: false },
+);
 
 type BoardTool = FunctionReturnType<typeof api.tools.listBoard>[number];
 
@@ -54,6 +67,9 @@ export function BoardView() {
   const find = useDeferredValue(query.trim().toLowerCase());
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
   const [removing, setRemoving] = useState<BoardTool | null>(null);
+  const [viewing, setViewing] = useState<BoardTool | null>(null);
+  // Mounted (and so downloaded) from the first sign someone wants photos.
+  const [isViewerWanted, setIsViewerWanted] = useState(false);
 
   const setCategory = (next: ToolCategory | undefined) => {
     const params = new URLSearchParams(searchParams);
@@ -174,6 +190,14 @@ export function BoardView() {
                   isAdmin={me?.role === 'admin'}
                   onRequest={() => setRequesting(tool)}
                   onRemove={() => setRemoving(tool)}
+                  onView={() => {
+                    setIsViewerWanted(true);
+                    setViewing(tool);
+                  }}
+                  onViewIntent={() => {
+                    setIsViewerWanted(true);
+                    preloadPhoto(tool.photos[0], GALLERY_SIZES);
+                  }}
                 />
               ))}
             </tbody>
@@ -181,6 +205,20 @@ export function BoardView() {
         </div>
       )}
 
+      {isViewerWanted ? (
+        <PhotoViewer
+          tool={viewing}
+          onClose={() => setViewing(null)}
+          onRequest={
+            viewing && !viewing.isMine && !viewing.myPendingRequest
+              ? () => {
+                  setViewing(null);
+                  setRequesting(viewing);
+                }
+              : undefined
+          }
+        />
+      ) : null}
       <RequestDialog tool={requesting} onClose={() => setRequesting(null)} />
       <RemoveToolDialog
         tool={removing ? { _id: removing._id, name: removing.name } : null}
@@ -254,17 +292,27 @@ function ToolRow({
   isAdmin,
   onRequest,
   onRemove,
+  onView,
+  onViewIntent,
 }: {
   tool: BoardTool;
   isAdmin: boolean;
   onRequest: () => void;
   onRemove: () => void;
+  onView: () => void;
+  onViewIntent: () => void;
 }) {
   return (
     <tr>
       <td>
         <div className="flex items-start gap-3">
-          <ToolIcon category={tool.category} name={tool.name} />
+          <ToolCover
+            name={tool.name}
+            category={tool.category}
+            photos={tool.photos}
+            onOpen={onView}
+            onIntent={onViewIntent}
+          />
           <div className="min-w-0">
             <p className="text-ink font-medium">{tool.name}</p>
             <p className="text-sm">

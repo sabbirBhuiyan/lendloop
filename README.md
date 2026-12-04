@@ -8,13 +8,14 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 
 **Built by** [Sabbir Rahman Bhuiyan](https://sabbirbhuiyan.com), Full-Stack Software Engineer. [Portfolio](https://sabbirbhuiyan.com), [email](mailto:sabbir0806@gmail.com), [GitHub](https://github.com/sabbirBhuiyan), [LinkedIn](https://linkedin.com/in/sabbirbhuiyan08). More in [§12](#12-author).
 
-|                  |                                                                                                                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                               |
-| Tests            | 137 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction |
-| Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                    |
-| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                             |
-| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                   |
+|                  |                                                                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                                             |
+| Tests            | 159 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction, photo checks |
+| Photos           | Up to 3 per listing. Resized in the browser, checked and stripped of location data on the server, served only while on a listing, loaded only when someone reaches for them.                                          |
+| Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                                  |
+| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                                           |
+| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                                 |
 
 ---
 
@@ -105,25 +106,26 @@ pnpm dev                  # http://localhost:3000
 
 ## 2. What's implemented
 
-| Requirement                                                                                                     | Where                                                                                                            |
-| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Public page: tagline, read-only list of **available** tools (name + category only), "Sign in to lend or borrow" | `src/app/page.tsx`, `convex/tools.ts → listPublic` (Partial Prerender: static shell + server-streamed live list) |
-| List a tool (name, category, condition, description); edit and delete your own                                  | `/listings`, `convex/tools.ts`                                                                                   |
-| Request to borrow for a date range                                                                              | Board → _Request_, `convex/loans.ts → request`                                                                   |
-| Approve / decline requests on your own tools                                                                    | `/incoming`, `loans.approve` / `loans.decline`                                                                   |
-| Mark a loan as returned                                                                                         | `/incoming` (lender), `loans.markReturned`                                                                       |
-| All tools with availability, filterable by category                                                             | `/board?category=garden` (URL state, shareable)                                                                  |
-| My listings / My requests / Incoming requests                                                                   | `/listings`, `/requests`, `/incoming`                                                                            |
-| Admin: remove any listing, view all loans, mark Trusted Lender                                                  | `/admin`, `convex/admin.ts`                                                                                      |
-| RBAC enforced in Convex, not only the UI                                                                        | `convex/lib/auth.ts` (role-gated function builders), `convex/lib/policy.ts`                                      |
-| n8n request notification (webhook)                                                                              | `n8n/workflows/01-loan-event-notification.json`                                                                  |
-| n8n daily overdue reminders + write-back                                                                        | `n8n/workflows/02-overdue-reminders.json`, `convex/http.ts`                                                      |
-| HMAC signing and verification **in both directions**                                                            | `convex/lib/signature.ts`, Code nodes                                                                            |
-| Secrets only in env vars / n8n credentials                                                                      | `$env` in Code nodes, SMTP credential rendered at boot, CI guard                                                 |
-| Idempotent write-backs                                                                                          | `convex/automation.ts` (`reminderKey`, `eventId`, `executionId`)                                                 |
-| Retries + error workflow, no silent failures                                                                    | Convex outbox (backoff + dead letter), n8n node retries, `00-error-handler.json`                                 |
-| **Bonus:** automation activity on each loan                                                                     | "Lender notified by email · 2 min ago", "Overdue reminder sent · 2 days ago"                                     |
-| docker-compose for n8n                                                                                          | `docker-compose.yml` (n8n + Mailpit, auto-provisioned)                                                           |
+| Requirement                                                                                                     | Where                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Public page: tagline, read-only list of **available** tools (name + category only), "Sign in to lend or borrow" | `src/app/page.tsx`, `convex/tools.ts → listPublic` (Partial Prerender: static shell + server-streamed live list)      |
+| List a tool (name, category, condition, description); edit and delete your own                                  | `/listings`, `convex/tools.ts`                                                                                        |
+| Request to borrow for a date range                                                                              | Board → _Request_, `convex/loans.ts → request`                                                                        |
+| Approve / decline requests on your own tools                                                                    | `/incoming`, `loans.approve` / `loans.decline`                                                                        |
+| Mark a loan as returned                                                                                         | `/incoming` (lender), `loans.markReturned`                                                                            |
+| All tools with availability, filterable by category                                                             | `/board?category=garden` (URL state, shareable)                                                                       |
+| My listings / My requests / Incoming requests                                                                   | `/listings`, `/requests`, `/incoming`                                                                                 |
+| Admin: remove any listing, view all loans, mark Trusted Lender                                                  | `/admin`, `convex/admin.ts`                                                                                           |
+| RBAC enforced in Convex, not only the UI                                                                        | `convex/lib/auth.ts` (role-gated function builders), `convex/lib/policy.ts`                                           |
+| n8n request notification (webhook)                                                                              | `n8n/workflows/01-loan-event-notification.json`                                                                       |
+| n8n daily overdue reminders + write-back                                                                        | `n8n/workflows/02-overdue-reminders.json`, `convex/http.ts`                                                           |
+| HMAC signing and verification **in both directions**                                                            | `convex/lib/signature.ts`, Code nodes                                                                                 |
+| Secrets only in env vars / n8n credentials                                                                      | `$env` in Code nodes, SMTP credential rendered at boot, CI guard                                                      |
+| Idempotent write-backs                                                                                          | `convex/automation.ts` (`reminderKey`, `eventId`, `executionId`)                                                      |
+| Retries + error workflow, no silent failures                                                                    | Convex outbox (backoff + dead letter), n8n node retries, `00-error-handler.json`                                      |
+| **Bonus:** automation activity on each loan                                                                     | "Lender notified by email · 2 min ago", "Overdue reminder sent · 2 days ago"                                          |
+| **Bonus:** up to 3 photos per listing (pick, drop or paste), a swipeable gallery and a full-screen view         | `src/features/tools/photo-picker.tsx`, `src/components/photo-gallery.tsx`, `convex/photos.ts` (see [Photos](#photos)) |
+| docker-compose for n8n                                                                                          | `docker-compose.yml` (n8n + Mailpit, auto-provisioned)                                                                |
 
 **Small additions.** Approving a request automatically declines overlapping pending requests, and those borrowers are notified. Deleting a listing declines its pending requests. Admins remove listings with an audited reason. Borrowers can withdraw a pending request. Per-user rate limits apply. The admin console shows automation health with a retry button for failed deliveries.
 
@@ -212,6 +214,19 @@ sequenceDiagram
 - **Traceable end to end.** Every `/n8n/*` call carries an `x-request-id` (n8n's, if it sends a well-formed one, otherwise a fresh UUID), echoed in the response and on its log line. The error page shows a reference (Next's digest, or Convex's request id) that matches a server log line, so a user's report finds the incident.
 - **Expected outcomes aren't incidents.** Only unexpected errors are reported from the client: "those dates are taken" is a rule working, not something to page anyone about.
 - **One seam for monitoring.** `reportError` is the single place a client SDK (Sentry, Datadog RUM) plugs in; Convex log streams forward the backend lines.
+
+### Photos
+
+A listing can have up to 3 photos; the first is the cover. Phone photos carry GPS coordinates, and LendLoop stores no locations, so the pipeline is built around removing them.
+
+1. **In the browser** (`src/lib/photo-upload.ts`): the photo is decoded with `createImageBitmap` (which applies the EXIF rotation), scaled to at most 2048 px and re-encoded as WebP (JPEG where the browser can't write WebP). A 12 MP, 4.4 MB phone photo becomes about 370 KB in about 0.3 s. Re-encoding drops the camera's metadata before anything leaves the device. Each photo uploads as soon as it's picked, so saving the form doesn't wait.
+2. **On the server** (`convex/photos.ts`, an HTTP action): signed in (the Convex token), under the rate limit and the cap on unsaved uploads, at most 2 MB (checked from the header, then while streaming), really a JPEG or WebP by its bytes and matching its label, 200 to 2048 px. Then `convex/lib/imageFile.ts` walks the file's structure without decoding pixels and rebuilds it from the parts needed to draw it: EXIF, XMP, IPTC, comments and anything after the end of the image (where a polyglot hides a second file) are dropped; the colour profile is kept. Only the cleaned copy is stored. Convex's upload URLs were not used because they store whatever is sent before any code can look at it.
+3. **Attaching:** an upload is unsaved until a listing is saved with it. A listing accepts only the caller's own unsaved uploads or its own photos, and an id from anyone else is refused exactly like a missing one. Photos dropped on edit, and all photos of a deleted or removed listing, are deleted with their files. A cron deletes uploads never saved (a closed tab) after an hour.
+4. **Serving** (`GET /photos/<key>`): the key is a random UUID, and a photo is served only while it's on a listing, with `nosniff`, a sandboxing CSP and `Cross-Origin-Resource-Policy: same-origin` (only the app's image optimiser fetches it). Convex's own file URLs tell caches to keep a file for 30 days; this route allows an hour, and Next's optimiser (pinned to this origin and path, no query strings, no redirects) keeps resized copies for the same hour. A deleted photo stops showing everywhere within the hour. The URL is unguessable but not secret, so photos go only to signed-in users: the public page has none.
+
+**Fast by default.** The board loads only each listing's cover, at the size it's shown (48 px; 144 px files on a 3× phone, about 2 KB each) and only for rows near the screen. Nothing else loads until someone reaches for it: hovering, focusing or touching a cover fetches the viewer's code and the first large photo. With a mouse the photo is usually there before the click lands (shown about 40 ms after it, on slow 4G); on a phone the fetch starts at the touch, and the first photo shows in about half a second on slow 4G. The other photos load once the first is in, and the full-screen view on a phone reuses the gallery's files. Measured on a throttled phone profile (slow 4G, 4× CPU) against the build before photos, time to content and layout shift were unchanged; the app's own JavaScript grew by 13 KB.
+
+**For the person listing.** Pick several at once, drop them onto the form or paste them. Previews appear immediately from the device. A failed upload says why and offers _Try again_ when another attempt could help; the save button waits for uploads still running. Users are told when photos were left out (the limit, or a file that isn't a photo). iPhones convert HEIC to JPEG when picking for a web form, and Safari can open HEIC itself; Chrome and Firefox can't, and get a message saying what to do instead.
 
 ---
 
@@ -328,6 +343,9 @@ signed message:       `${t}.${METHOD}.${path}.${rawBody}`
 | Security headers (`X-Frame-Options: DENY`, `nosniff`, HSTS, `Referrer-Policy`, `Permissions-Policy`) + CSP           | CSP is built by Clerk's middleware, which merges Clerk's required sources with Convex `https`/`wss` origins. It ships **Report-Only** first (see production notes). |
 | Ports bound to `127.0.0.1` in docker-compose                                                                         | Local n8n/Mailpit are never exposed to the LAN                                                                                                                      |
 | Webhook auth is HMAC in code, not n8n header auth                                                                    | Header auth is a static bearer: replayable and not bound to the body                                                                                                |
+| Photos are stripped of EXIF/XMP/IPTC on the device **and** on the server; only the cleaned copy is stored            | GPS coordinates in a phone photo would reveal where a lender lives. The server check doesn't trust the client.                                                      |
+| Photo uploads go through a checked HTTP action, not an upload URL; type by magic bytes, size and pixel limits        | Nothing unchecked is ever stored, and an HTML or SVG file can't be passed off as a photo                                                                            |
+| Photos are served only while on a listing, cacheable for an hour; never on the public page                           | Deleting a photo takes effect everywhere within the hour, and photos stay among signed-in neighbours                                                                |
 
 A STRIDE-style threat model is in [`docs/threat-model.md`](docs/threat-model.md).
 
@@ -337,25 +355,26 @@ A STRIDE-style threat model is in [`docs/threat-model.md`](docs/threat-model.md)
 
 **Next.js (`.env.local`)**, template in `.env.example`:
 
-| Variable                            | Required | Purpose                                                                                                                   |
-| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_CONVEX_URL`            | ✅       | Convex client URL (written by `npx convex dev`)                                                                           |
-| `CONVEX_DEPLOYMENT`                 | dev      | Used by the Convex CLI                                                                                                    |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | ✅       | Clerk browser key                                                                                                         |
-| `CLERK_SECRET_KEY`                  | ✅       | Clerk server key (server-only, never bundled)                                                                             |
-| `NEXT_PUBLIC_SITE_URL`              | prod     | Public origin for canonical URLs, the sitemap and link previews. Falls back to Vercel's production domain, then localhost |
+| Variable                            | Required | Purpose                                                                                                                      |
+| ----------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CONVEX_URL`            | ✅       | Convex client URL (written by `npx convex dev`)                                                                              |
+| `NEXT_PUBLIC_CONVEX_SITE_URL`       | ✅       | Convex HTTP actions URL: photo uploads and photos (written by `npx convex dev`; derived from a `.convex.cloud` URL if unset) |
+| `CONVEX_DEPLOYMENT`                 | dev      | Used by the Convex CLI                                                                                                       |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | ✅       | Clerk browser key                                                                                                            |
+| `CLERK_SECRET_KEY`                  | ✅       | Clerk server key (server-only, never bundled)                                                                                |
+| `NEXT_PUBLIC_SITE_URL`              | prod     | Public origin for canonical URLs, the sitemap and link previews. Falls back to Vercel's production domain, then localhost    |
 
 **Convex deployment** (`npx convex env set`). Declared and typed in `convex/convex.config.ts`, so a deploy fails if a required one is missing. Format checks are in `convex/lib/config.ts`.
 
-| Variable                          | Required | Purpose                                                                       |
-| --------------------------------- | -------- | ----------------------------------------------------------------------------- |
-| `CLERK_JWT_ISSUER_DOMAIN`         | ✅       | Clerk Frontend API URL. Convex validates JWTs against it.                     |
-| `APP_URL`                         | –        | Links in emails (default `http://localhost:3000`)                             |
-| `LENDLOOP_TIMEZONE`               | –        | IANA zone that defines "today" and "overdue" (default `UTC`)                  |
-| `N8N_LOAN_EVENTS_WEBHOOK_URL`     | –        | n8n webhook. While unset, events wait in the outbox and the Admin page warns. |
-| `LENDLOOP_TO_N8N_SECRET`          | –        | HMAC secret, Convex → n8n (≥ 32 chars)                                        |
-| `N8N_TO_LENDLOOP_SECRET`          | –        | HMAC secret, n8n → Convex (≥ 32 chars). While unset, `/n8n/*` answers 503.    |
-| `N8N_TO_LENDLOOP_SECRET_PREVIOUS` | –        | Accepted during rotation                                                      |
+| Variable                          | Required | Purpose                                                                                         |
+| --------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `CLERK_JWT_ISSUER_DOMAIN`         | ✅       | Clerk Frontend API URL. Convex validates JWTs against it.                                       |
+| `APP_URL`                         | –        | Links in emails, and the only origin allowed to upload photos (default `http://localhost:3000`) |
+| `LENDLOOP_TIMEZONE`               | –        | IANA zone that defines "today" and "overdue" (default `UTC`)                                    |
+| `N8N_LOAN_EVENTS_WEBHOOK_URL`     | –        | n8n webhook. While unset, events wait in the outbox and the Admin page warns.                   |
+| `LENDLOOP_TO_N8N_SECRET`          | –        | HMAC secret, Convex → n8n (≥ 32 chars)                                                          |
+| `N8N_TO_LENDLOOP_SECRET`          | –        | HMAC secret, n8n → Convex (≥ 32 chars). While unset, `/n8n/*` answers 503.                      |
+| `N8N_TO_LENDLOOP_SECRET_PREVIOUS` | –        | Accepted during rotation                                                                        |
 
 **n8n (`n8n/.env`)**, generated by `pnpm setup:local`, template in `n8n/.env.example`:
 
@@ -378,7 +397,7 @@ pnpm verify   # prettier · eslint · tsc · vitest · n8n guard
 pnpm build    # production build
 ```
 
-The 137 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
+The 159 tests run in about a second: Convex functions against an in-memory Convex (`convex-test`, edge runtime), plus the client's pure helpers. They cover:
 
 - **Authorization:** anonymous access rejected; users can't edit, delete, approve, decline or mark returned on resources they don't own; admins can't edit others' listings or decide on others' requests; non-admins rejected from every admin function; a revoked admin loses access on the very next call; profile sync can't escalate privileges; strangers get `NOT_FOUND` for others' loans.
 - **Data minimisation:** the public list has exactly `{name, category}`; the board contains no emails; the n8n payload contains no borrower email, note or description.
@@ -388,6 +407,7 @@ The 137 tests run in about a second: Convex functions against an in-memory Conve
 - **Outbox:** the payload is signed and its signature verifies; retries and backoff on 5xx; dead letter after max attempts; immediate dead letter on 401; no double send; admin retry; bad configuration is a counted retry, not an endless loop; a worker that keeps dying is dead-lettered at the limit; a live lease is never taken over.
 - **HTTP endpoints:** unsigned, wrong-secret and replayed (stale) requests are rejected; malformed payloads get `422` and malformed JSON `400`, without details; a body over the limit in bytes is refused even when short in characters; reminder idempotency, including no downgrade and the upgrade path; notification and failure idempotency; request ids are echoed or minted, and every request is logged with its status and duration, never its body.
 - **Logging and error reporting:** fields naming personal data or secrets are redacted and stray email addresses masked; errors are logged by class and code, never message; the client reports only unexpected errors, as one line without the message, with the reference that matches the server log.
+- **Photos:** EXIF, GPS, names and comments are stripped from real JPEG and WebP files, which still decode; HTML, SVG and a WebP labelled JPEG are refused; size limits in bytes and pixels; only the app's origin may upload (preflight included); the unsaved cap and the upload rate limit; a listing accepts only your own uploads, at most 3, each once; edits reorder and drop photos and delete the files; a photo is served only while on a listing, never before it's saved or after it's deleted; the public list stays photo-free; unsaved uploads are swept after an hour.
 - **Signatures:** known-answer vector vs `openssl`; tampered body, path or method; rotation; malformed headers; constant-time comparison.
 - **Platform:** queries only see a new day when the clock ticks, then update reactively; time-zone handling; rate-limit bursts and refill; validation failures don't spend tokens.
 
@@ -403,13 +423,15 @@ convex/
   convex.config.ts     typed env declaration + rate-limiter component
   auth.config.ts       Clerk JWT verification
   tools.ts loans.ts admin.ts users.ts     public API (thin)
+  photos.ts            photo upload and serving (HTTP actions), unsaved-upload sweep
   automation.ts        internal write-back functions behind /n8n/*
   outbox.ts            claim → sign → POST → classify → retry/dead-letter
   http.ts              signed HTTP endpoints for n8n
   crons.ts clock.ts    calendar clock + outbox sweeper
   seed.ts              demo data (internal)
   lib/                 auth wrappers, policy, loan rules, signature, config,
-                       rate limits, return validators (views), errors, logging
+                       rate limits, return validators (views), errors, logging,
+                       imageFile.ts (photo checks and metadata stripping)
   *.test.ts            convex-test suites
 src/
   app/                 routes: / (public), (app)/board|listings|requests|incoming|admin;
@@ -443,7 +465,8 @@ docker-compose.yml     n8n + Mailpit
 - **Native `<dialog>` instead of a component library.** The browser provides focus trap, Escape handling and an inert background. There are few dependencies and nothing hand-rolled to get wrong.
 - **A late loan holds the tool until it's marked returned.** A loan's booked dates alone would let a tool that never came back be requested and approved for today. So an approved, unreturned loan past its end date counts as occupying the tool through today: requests from tomorrow are fine, and approval waits for the return. The board says "Not back yet" (tangerine only for the owner, who has to chase it).
 - **One date-picker dependency.** The request dialog uses `react-day-picker` for an accessible range grid (keyboard, screen-reader labels), styled entirely with the app's tokens. Booked days are struck through and a range can't span them. Its "today" comes from the server's clock (`clock.today`), so a browser in another time zone can't pick a day the server calls past. Other choices are shown as chips (radio inputs), not dropdowns. Condition is a scale rather than a list: five steps from New to Well used, each with a small meter of the life left in the tool. The highlight slides to the chosen step, and a line below says what that condition promises a borrower (for Fair and Well used, it asks the lender to note quirks). The options are still native radios, and each one's meaning is read out with it.
-- **Out of scope by choice:** pagination beyond bounded lists (200 board items, 100 loans per view), image uploads, in-app messaging.
+- **Photos are cleaned by walking the file, not by decoding and re-encoding on the server.** Convex functions have no image library, and decoding untrusted images is the riskier code to run. Re-encoding happens on the device, where the pixels already are; the server rebuilds the file from known-good parts and refuses anything it doesn't recognise. The cost is that only JPEG and WebP are accepted, which is all the browser ever sends.
+- **Out of scope by choice:** pagination beyond bounded lists (200 board items, 100 loans per view), in-app messaging.
 
 ---
 
@@ -472,7 +495,8 @@ docker-compose.yml     n8n + Mailpit
 
 **Product**
 
-- Pickup/return handshake (borrower marks "returned", lender confirms), in-app messaging, photos, deposits, ratings feeding Trusted Lender automatically.
+- Pickup/return handshake (borrower marks "returned", lender confirms), in-app messaging, deposits, ratings feeding Trusted Lender automatically.
+- Photos: automated moderation before a photo is shown (an image classifier for nudity and faces), a CDN in front of the photo route, and AVIF for a further saving on supporting browsers.
 
 ---
 

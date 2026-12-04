@@ -1,5 +1,7 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
 
+import { convexSiteUrl } from './lib/convex-site-url';
+
 /**
  * Next.js 16 `proxy` (formerly middleware). Runs Clerk's session handling
  * and sets the Content-Security-Policy. It deliberately does no path-based
@@ -8,9 +10,15 @@ import { clerkMiddleware } from '@clerk/nextjs/server';
  * The signed-in layout also calls `auth.protect()` for a fast redirect.
  */
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL ?? '';
-const convexOrigins = convexUrl
-  ? [convexUrl, convexUrl.replace(/^http/, 'ws')]
-  : [];
+// Queries over the websocket; photo uploads to the HTTP actions (.site).
+const siteUrl = convexSiteUrl(
+  process.env.NEXT_PUBLIC_CONVEX_SITE_URL,
+  convexUrl,
+);
+const convexOrigins = [
+  ...(convexUrl ? [convexUrl, convexUrl.replace(/^http/, 'ws')] : []),
+  ...(siteUrl ? [siteUrl] : []),
+];
 
 export default clerkMiddleware({
   // Clerk merges its own required sources (Frontend API, img.clerk.com,
@@ -20,6 +28,9 @@ export default clerkMiddleware({
     reportOnly: true,
     directives: {
       'connect-src': convexOrigins,
+      // Photos are served by Next's image optimiser ('self'); blob: is the
+      // preview of a photo while it uploads.
+      'img-src': ['blob:'],
       'frame-ancestors': ["'none'"],
       'object-src': ["'none'"],
       'base-uri': ["'self'"],

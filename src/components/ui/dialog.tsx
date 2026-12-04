@@ -67,7 +67,11 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // React passes a nested dialog's close event up to this one (the
+      // full-screen photos open over a dialog): only our own counts.
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       aria-labelledby={titleId}
       aria-describedby={shown?.description ? descriptionId : undefined}
       // Capped to the viewport: the head stays put and the body scrolls, so a

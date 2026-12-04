@@ -5,7 +5,7 @@ import { CATEGORY_LABELS } from '@convex/lib/domain';
 import { BadgeCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { ToolIcon } from '@/components/category-icon';
+import { ToolCover, type ToolPhoto } from '@/components/tool-photo';
 import { Chip, cx } from '@/components/ui/primitives';
 import { Period } from '@/features/shared/period';
 import {
@@ -22,7 +22,12 @@ export type LoanRowData = {
   endDate: string;
   status: LoanStatus;
   phase: Phase;
-  tool: { name: string; category: ToolCategory; isListed: boolean } | null;
+  tool: {
+    name: string;
+    category: ToolCategory;
+    isListed: boolean;
+    cover: ToolPhoto | null;
+  } | null;
   activity: ActivityItem[];
 };
 
@@ -39,7 +44,11 @@ export function LoanToolCell({
   return (
     <div className="flex items-start gap-3">
       {loan.tool ? (
-        <ToolIcon category={loan.tool.category} name={loan.tool.name} />
+        <ToolCover
+          name={loan.tool.name}
+          category={loan.tool.category}
+          photos={loan.tool.cover ? [loan.tool.cover] : []}
+        />
       ) : null}
       <div className="min-w-0">
         <p className="text-ink font-medium">

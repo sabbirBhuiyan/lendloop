@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
-import { ToolIcon } from '@/components/category-icon';
+import { ToolCover } from '@/components/tool-photo';
 import { Dialog } from '@/components/ui/dialog';
 import {
   Button,
@@ -88,7 +88,11 @@ export function MyListingsView() {
                 <tr key={tool._id}>
                   <td>
                     <div className="flex items-start gap-3">
-                      <ToolIcon category={tool.category} name={tool.name} />
+                      <ToolCover
+                        name={tool.name}
+                        category={tool.category}
+                        photos={tool.photos}
+                      />
                       <div className="min-w-0">
                         <p className="text-ink font-medium">{tool.name}</p>
                         <p className="text-sm">

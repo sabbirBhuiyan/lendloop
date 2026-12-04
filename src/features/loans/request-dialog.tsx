@@ -7,6 +7,7 @@ import { LIMITS } from '@convex/lib/domain';
 import { useMutation, useQuery } from 'convex/react';
 import { useId, useState, type FormEvent } from 'react';
 
+import { PhotoStrip, type ToolPhoto } from '@/components/tool-photo';
 import {
   DateRangeCalendar,
   type IsoRange,
@@ -27,6 +28,7 @@ type RequestableTool = {
     | { state: 'on_loan'; until: string; isOverdue: boolean };
   /** Taken days; `isLate`: still out past its end date, held through today. */
   bookedPeriods: { start: string; end: string; isLate: boolean }[];
+  photos: ToolPhoto[];
 };
 
 export function RequestDialog({
@@ -106,6 +108,9 @@ function RequestForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {tool.photos.length > 0 ? (
+        <PhotoStrip photos={tool.photos} name={tool.name} />
+      ) : null}
       {isLate && tool.availability.state === 'on_loan' ? (
         <p className="border-l-accent bg-paper-3 rounded-[var(--radius-pill)] border-l-4 px-4 py-3 text-sm">
           <span className="text-ink font-medium">Not back yet.</span> It was due
