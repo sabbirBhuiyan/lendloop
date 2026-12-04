@@ -1,9 +1,10 @@
 import { v } from 'convex/values';
 
-import { query } from './_generated/server';
-import { userMutation, userQuery } from './lib/auth';
+import type { Doc } from './_generated/dataModel';
+import { query, type QueryCtx } from './_generated/server';
+import { userMutation, userQuery, type Viewer } from './lib/auth';
 import { readToday } from './lib/clock';
-import { LIMITS } from './lib/domain';
+import { LIMITS, type ToolCategory } from './lib/domain';
 import { appError } from './lib/errors';
 import { occupiedPeriod, toolAvailability } from './lib/loanRules';
 import { log } from './lib/log';
@@ -24,6 +25,8 @@ import { boardToolView, myToolView } from './lib/views';
 
 const PUBLIC_LIST_LIMIT = 60;
 const BOARD_LIMIT = 200;
+const SEARCH_LIMIT = 50;
+const SEARCH_MAX_LENGTH = 100;
 
 /**
  * Anonymous landing-page list: name and category of tools available today.
@@ -53,73 +56,114 @@ export const listPublic = query({
   },
 });
 
-/** Signed-in board: every active listing with availability. */
-export const listBoard = userQuery({
-  args: { category: v.optional(categoryValidator) },
-  returns: v.array(boardToolView),
-  handler: async (ctx, { category }) => {
-    const tools = await (
-      category
-        ? ctx.db
-            .query('tools')
-            .withIndex('by_status_category', (q) =>
-              q.eq('status', 'active').eq('category', category),
-            )
-        : ctx.db
-            .query('tools')
-            .withIndex('by_status', (q) => q.eq('status', 'active'))
+/** Searches the name and description indexes; name matches rank first. */
+async function searchTools(
+  ctx: QueryCtx,
+  search: string,
+  category: ToolCategory | undefined,
+) {
+  const inField = (index: 'search_name' | 'search_description') =>
+    ctx.db
+      .query('tools')
+      .withSearchIndex(index, (q) => {
+        const active = q
+          .search(index === 'search_name' ? 'name' : 'description', search)
+          .eq('status', 'active');
+        return category ? active.eq('category', category) : active;
+      })
+      .take(SEARCH_LIMIT);
+  const [byName, byDescription] = await Promise.all([
+    inField('search_name'),
+    inField('search_description'),
+  ]);
+  const seen = new Set(byName.map((tool) => tool._id));
+  return [
+    ...byName,
+    ...byDescription.filter((tool) => !seen.has(tool._id)),
+  ].slice(0, SEARCH_LIMIT);
+}
+
+/** Board rows for the viewer: availability, booked dates, their request. */
+async function toBoardTools(
+  ctx: QueryCtx & { viewer: Viewer },
+  tools: Doc<'tools'>[],
+) {
+  // One indexed read for the viewer's open requests (capped per user)
+  // instead of a filtered query per tool.
+  const myOpenRequests = await ctx.db
+    .query('loans')
+    .withIndex('by_borrower_status', (q) =>
+      q.eq('borrowerId', ctx.viewer._id).eq('status', 'requested'),
     )
-      .order('desc')
-      .take(BOARD_LIMIT);
+    .take(LIMITS.maxOpenRequestsPerUser);
+  const myOpenByTool = new Map(
+    myOpenRequests.map((loan) => [loan.toolId, loan]),
+  );
 
-    // One indexed read for the viewer's open requests (capped per user)
-    // instead of a filtered query per tool.
-    const myOpenRequests = await ctx.db
-      .query('loans')
-      .withIndex('by_borrower_status', (q) =>
-        q.eq('borrowerId', ctx.viewer._id).eq('status', 'requested'),
-      )
-      .take(LIMITS.maxOpenRequestsPerUser);
-    const myOpenByTool = new Map(
-      myOpenRequests.map((loan) => [loan.toolId, loan]),
-    );
+  const today = await readToday(ctx);
+  return await Promise.all(
+    tools.map(async (tool) => {
+      const approved = await approvedLoansForTool(ctx, tool._id);
+      const myOpen = myOpenByTool.get(tool._id);
+      return {
+        _id: tool._id,
+        name: tool.name,
+        category: tool.category,
+        condition: tool.condition,
+        description: tool.description,
+        owner: await publicPerson(ctx, tool.ownerId),
+        isMine: tool.ownerId === ctx.viewer._id,
+        // Other neighbours get no photo ids: nothing to act on.
+        photos: (await photoViews(ctx, tool._id)).map(
+          ({ url, width, height }) => ({ url, width, height }),
+        ),
+        availability: toolAvailability(approved, today),
+        // Dates only: who borrowed it is none of the viewer's business.
+        // A loan that hasn't come back holds the tool through today.
+        bookedPeriods: approved
+          .map((loan) => {
+            const held = occupiedPeriod(loan, today);
+            return {
+              start: held.startDate,
+              end: held.endDate,
+              isLate: loan.endDate < today,
+            };
+          })
+          .sort((a, b) => a.start.localeCompare(b.start)),
+        myPendingRequest: myOpen
+          ? { startDate: myOpen.startDate, endDate: myOpen.endDate }
+          : null,
+      };
+    }),
+  );
+}
 
-    const today = await readToday(ctx);
-    return await Promise.all(
-      tools.map(async (tool) => {
-        const approved = await approvedLoansForTool(ctx, tool._id);
-        const myOpen = myOpenByTool.get(tool._id);
-        return {
-          _id: tool._id,
-          name: tool.name,
-          category: tool.category,
-          condition: tool.condition,
-          description: tool.description,
-          owner: await publicPerson(ctx, tool.ownerId),
-          isMine: tool.ownerId === ctx.viewer._id,
-          // Other neighbours get no photo ids: nothing to act on.
-          photos: (await photoViews(ctx, tool._id)).map(
-            ({ url, width, height }) => ({ url, width, height }),
-          ),
-          availability: toolAvailability(approved, today),
-          // Dates only: who borrowed it is none of the viewer's business.
-          // A loan that hasn't come back holds the tool through today.
-          bookedPeriods: approved
-            .map((loan) => {
-              const held = occupiedPeriod(loan, today);
-              return {
-                start: held.startDate,
-                end: held.endDate,
-                isLate: loan.endDate < today,
-              };
-            })
-            .sort((a, b) => a.start.localeCompare(b.start)),
-          myPendingRequest: myOpen
-            ? { startDate: myOpen.startDate, endDate: myOpen.endDate }
-            : null,
-        };
-      }),
-    );
+/** Signed-in board: active listings with availability, or the search hits. */
+export const listBoard = userQuery({
+  args: {
+    category: v.optional(categoryValidator),
+    search: v.optional(v.string()),
+  },
+  returns: v.array(boardToolView),
+  handler: async (ctx, { category, search }) => {
+    const words = search?.trim().slice(0, SEARCH_MAX_LENGTH) ?? '';
+    const tools = words
+      ? await searchTools(ctx, words, category)
+      : await (
+          category
+            ? ctx.db
+                .query('tools')
+                .withIndex('by_status_category', (q) =>
+                  q.eq('status', 'active').eq('category', category),
+                )
+            : ctx.db
+                .query('tools')
+                .withIndex('by_status', (q) => q.eq('status', 'active'))
+        )
+          .order('desc')
+          .take(BOARD_LIMIT);
+
+    return await toBoardTools(ctx, tools);
   },
 });
 

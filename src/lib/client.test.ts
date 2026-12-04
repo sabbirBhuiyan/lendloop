@@ -6,6 +6,8 @@ import {
   activityLabel,
   borrowerRecordLine,
   formatDate,
+  loanFilterOf,
+  matchesWords,
   timeAgo,
 } from './format';
 
@@ -115,6 +117,39 @@ describe('borrower record, in a line', () => {
     );
     expect(borrowerRecordLine({ borrowed: 5, late: 2 })).toBe(
       'Borrowed 5 times, 2 came back late',
+    );
+  });
+});
+
+describe('admin search and filters', () => {
+  it('matches every word in any order, ignoring case and accents', () => {
+    const fields = ['Stand mixer', 'José', 'Priya'];
+    expect(matchesWords('mixer jose', fields)).toBe(true);
+    expect(matchesWords('  PRI  stand ', fields)).toBe(true);
+    expect(matchesWords('mixer tess', fields)).toBe(false);
+    expect(matchesWords('', fields)).toBe(true);
+    expect(matchesWords('x', [null, undefined])).toBe(false);
+  });
+
+  it('puts each loan under one status filter', () => {
+    expect(loanFilterOf({ status: 'requested', phase: 'pending' })).toBe(
+      'pending',
+    );
+    expect(loanFilterOf({ status: 'approved', phase: 'upcoming' })).toBe(
+      'upcoming',
+    );
+    expect(loanFilterOf({ status: 'approved', phase: 'active' })).toBe('out');
+    expect(loanFilterOf({ status: 'approved', phase: 'overdue' })).toBe(
+      'overdue',
+    );
+    expect(loanFilterOf({ status: 'returned', phase: 'closed' })).toBe(
+      'returned',
+    );
+    expect(loanFilterOf({ status: 'declined', phase: 'closed' })).toBe(
+      'closed',
+    );
+    expect(loanFilterOf({ status: 'cancelled', phase: 'closed' })).toBe(
+      'closed',
     );
   });
 });

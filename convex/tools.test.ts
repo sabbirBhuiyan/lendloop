@@ -146,6 +146,41 @@ describe('board', () => {
     });
     expect(JSON.stringify(garden)).not.toContain('@');
   });
+
+  it('searches names and descriptions, name matches first', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const viewer = await createPerson(t, 'Sam');
+    await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Stand mixer',
+      category: 'kitchen',
+      description: 'Dough hook and whisk included.',
+    });
+    await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Pruning hook',
+      category: 'garden',
+      description: 'Long handle.',
+    });
+    const removed = await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Hook ladder',
+    });
+    await owner.as.mutation(api.tools.remove, { toolId: removed });
+
+    const names = async (args: { search: string; category?: 'garden' }) =>
+      (await viewer.as.query(api.tools.listBoard, args)).map((t) => t.name);
+    expect(await names({ search: 'hook' })).toEqual([
+      'Pruning hook',
+      'Stand mixer',
+    ]);
+    expect(await names({ search: 'whisk' })).toEqual(['Stand mixer']);
+    expect(await names({ search: 'hook', category: 'garden' })).toEqual([
+      'Pruning hook',
+    ]);
+    expect(await names({ search: '   ' })).toHaveLength(2);
+  });
 });
 
 describe('listing edge cases', () => {

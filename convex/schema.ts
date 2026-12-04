@@ -51,7 +51,16 @@ export default defineSchema({
     // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index('by_status', ['status'])
     .index('by_status_category', ['status', 'category'])
-    .index('by_owner_status', ['ownerId', 'status']),
+    .index('by_owner_status', ['ownerId', 'status'])
+    // Board search: one index per field, merged in tools.listBoard.
+    .searchIndex('search_name', {
+      searchField: 'name',
+      filterFields: ['status', 'category'],
+    })
+    .searchIndex('search_description', {
+      searchField: 'description',
+      filterFields: ['status', 'category'],
+    }),
 
   /**
    * A listing's photos, up to three. A row exists only for a file that

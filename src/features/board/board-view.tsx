@@ -13,9 +13,13 @@ import { BadgeCheck, Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useDeferredValue, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { PillMarker, usePillMarker } from '@/components/ui/pill-marker';
+import {
+  PillMarker,
+  PillTab,
+  usePillMarker,
+} from '@/components/ui/pill-marker';
 import { SearchField } from '@/components/ui/search-field';
 import {
   Button,
@@ -49,6 +53,19 @@ const LenderProfile = dynamic(
 
 type BoardTool = FunctionReturnType<typeof api.tools.listBoard>[number];
 
+/** How long typing pauses before the board searches. */
+const SEARCH_PAUSE_MS = 250;
+
+/** The value once it has stopped changing for `ms`. */
+function useSettled(value: string, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
 function parseCategory(value: string | null): ToolCategory | undefined {
   return TOOL_CATEGORIES.find((category) => category === value);
 }
@@ -58,17 +75,25 @@ export function BoardView() {
   const router = useRouter();
   const pathname = usePathname();
   const category = parseCategory(searchParams.get('category'));
-  const loaded = useQuery(api.tools.listBoard, { category });
+  // The search runs in Convex (see tools.listBoard) once typing pauses.
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const settled = useSettled(query.trim(), SEARCH_PAUSE_MS);
+  // Clearing the field shows the whole board at once.
+  const search = query.trim() ? settled : '';
+  const loaded = useQuery(api.tools.listBoard, {
+    category,
+    search: search || undefined,
+  });
   // While another category loads, keep the last rows on screen (dimmed)
   // rather than dropping to a skeleton; rows the two share stay put.
   const [lastLoaded, setLastLoaded] = useState(loaded);
   if (loaded !== undefined && loaded !== lastLoaded) setLastLoaded(loaded);
   const tools = loaded ?? lastLoaded;
-  const isSwitching = loaded === undefined && lastLoaded !== undefined;
+  const isSwitching =
+    (loaded === undefined && lastLoaded !== undefined) ||
+    query.trim() !== search;
   const me = useQuery(api.users.me);
   const tabsRef = usePillMarker<HTMLDivElement>(category ?? 'all');
-  const [query, setQuery] = useState('');
-  const find = useDeferredValue(query.trim().toLowerCase());
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
   const [removing, setRemoving] = useState<BoardTool | null>(null);
   // The open tool lives in the URL (?tool=<id>), so a link to it opens it.
@@ -82,30 +107,34 @@ export function BoardView() {
   const [profileOf, setProfileOf] = useState<BoardTool | null>(null);
   const [isProfileWanted, setIsProfileWanted] = useState(false);
 
-  // History API, not the router: opening a tool needs no server round trip.
-  const setViewingId = (id: string | null) => {
+  // History API, not the router: opening a tool or searching needs no
+  // server round trip.
+  const setParam = (key: string, value: string | null) => {
     const params = new URLSearchParams(window.location.search);
-    if (id) params.set('tool', id);
-    else params.delete('tool');
-    const search = params.toString();
+    if (value) params.set(key, value);
+    else params.delete(key);
+    const next = params.toString();
     window.history.replaceState(
       null,
       '',
-      search ? `${pathname}?${search}` : pathname,
+      next ? `${pathname}?${next}` : pathname,
     );
   };
+  const setViewingId = (id: string | null) => setParam('tool', id);
+  useEffect(() => {
+    if ((searchParams.get('q') ?? '') !== search) setParam('q', search || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a new search
+  }, [search]);
 
   const setCategory = (next: ToolCategory | undefined) => {
     const params = new URLSearchParams(searchParams);
     if (next) params.set('category', next);
     else params.delete('category');
-    const search = params.toString();
-    router.replace(search ? `${pathname}?${search}` : pathname, {
-      scroll: false,
-    });
+    const href = params.toString();
+    router.replace(href ? `${pathname}?${href}` : pathname, { scroll: false });
   };
 
-  // Drops the category filter if it hides the tool.
+  // Drops the category and search if they hide the tool.
   const openTool = (toolId: string) => {
     setProfileOf(null);
     setIsDetailsWanted(true);
@@ -113,18 +142,13 @@ export function BoardView() {
       setViewingId(toolId);
       return;
     }
+    setQuery('');
     const params = new URLSearchParams(searchParams);
     params.delete('category');
+    params.delete('q');
     params.set('tool', toolId);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
-
-  const shown = tools?.filter(
-    (tool) =>
-      !find ||
-      tool.name.toLowerCase().includes(find) ||
-      tool.description.toLowerCase().includes(find),
-  );
 
   return (
     <>
@@ -156,33 +180,28 @@ export function BoardView() {
           className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
         >
           <PillMarker />
-          <CategoryTab
-            isActive={!category}
-            onClick={() => setCategory(undefined)}
-          >
+          <PillTab isActive={!category} onClick={() => setCategory(undefined)}>
             All
-          </CategoryTab>
+          </PillTab>
           {TOOL_CATEGORIES.map((value) => (
-            <CategoryTab
+            <PillTab
               key={value}
               isActive={category === value}
               onClick={() => setCategory(value)}
             >
               <CategoryGlyph category={value} />
               {CATEGORY_LABELS[value]}
-            </CategoryTab>
+            </PillTab>
           ))}
         </div>
       </div>
 
-      {shown === undefined ? (
+      {tools === undefined ? (
         <SkeletonRows rows={5} />
-      ) : shown.length === 0 ? (
+      ) : tools.length === 0 ? (
         <EmptyState
           title={
-            find
-              ? `Nothing called “${query.trim()}”`
-              : 'Nothing on this shelf yet'
+            search ? `Nothing matches “${search}”` : 'Nothing on this shelf yet'
           }
           action={
             <Link
@@ -193,7 +212,7 @@ export function BoardView() {
             </Link>
           }
         >
-          {find || category
+          {search || category
             ? 'Try another word or category, or lend something of your own.'
             : 'When a neighbour lists a tool, it appears here.'}
         </EmptyState>
@@ -221,7 +240,7 @@ export function BoardView() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((tool) => (
+              {tools.map((tool) => (
                 <ToolRow
                   key={tool._id}
                   tool={tool}
@@ -282,30 +301,6 @@ export function BoardView() {
         onClose={() => setRemoving(null)}
       />
     </>
-  );
-}
-
-function CategoryTab({
-  isActive,
-  onClick,
-  children,
-}: {
-  isActive: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={isActive}
-      className={cx(
-        'pill-tab relative inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)] active:translate-y-px',
-        !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
-      )}
-    >
-      {children}
-    </button>
   );
 }
 

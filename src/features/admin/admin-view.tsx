@@ -6,6 +6,13 @@ import { BadgeCheck, BadgeX, RotateCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import {
+  PillMarker,
+  PillTab,
+  usePillMarker,
+} from '@/components/ui/pill-marker';
+import { SearchField } from '@/components/ui/search-field';
+
+import {
   Button,
   Chip,
   EmptyState,
@@ -18,7 +25,14 @@ import {
   LoanDates,
   LoanStatusChip,
 } from '@/features/loans/loan-card';
-import { timeAgo } from '@/lib/format';
+import {
+  LOAN_FILTER_LABELS,
+  LOAN_FILTERS,
+  loanFilterOf,
+  matchesWords,
+  timeAgo,
+  type LoanFilter,
+} from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
 import { TrustDialog, type TrustChange } from './trust-dialog';
@@ -242,7 +256,24 @@ function AutomationHealth() {
 
 function AllLoans() {
   const loans = useQuery(api.admin.listLoans);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<LoanFilter>('all');
+  const tabsRef = usePillMarker<HTMLDivElement>(filter);
   if (!loans) return <SkeletonRows rows={3} />;
+  const counts = new Map<LoanFilter, number>([['all', loans.length]]);
+  for (const loan of loans) {
+    const key = loanFilterOf(loan);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const shown = loans.filter(
+    (loan) =>
+      (filter === 'all' || loanFilterOf(loan) === filter) &&
+      matchesWords(query, [
+        loan.toolName,
+        loan.lender.displayName,
+        loan.borrower.displayName,
+      ]),
+  );
   return (
     <Section id="loans-heading" title={`All loans (${loans.length})`}>
       {loans.length === 0 ? (
@@ -250,41 +281,80 @@ function AllLoans() {
           Requests appear here as soon as a neighbour makes one.
         </EmptyState>
       ) : (
-        <div className="sheet overflow-x-clip">
-          <table className="ruled-table">
-            <caption className="visually-hidden">All loans</caption>
-            <thead>
-              <tr>
-                <th scope="col">Tool</th>
-                <th scope="col">Lender to borrower</th>
-                <th scope="col">Dates</th>
-                <th scope="col">Status</th>
-                <th scope="col">Latest automation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loans.map((loan) => (
-                <tr key={loan._id}>
-                  <td className="text-ink font-medium">{loan.toolName}</td>
-                  <td data-label="Lender to borrower" className="text-sm">
-                    {loan.lender.displayName} to {loan.borrower.displayName}
-                  </td>
-                  <td data-label="Dates">
-                    <LoanDates loan={{ ...loan, tool: null, activity: [] }} />
-                  </td>
-                  <td data-label="Status">
-                    <LoanStatusChip
-                      loan={{ ...loan, tool: null, activity: [] }}
-                    />
-                  </td>
-                  <td data-label="Latest automation" data-wide>
-                    <ActivityList items={loan.activity.slice(0, 1)} />
-                  </td>
-                </tr>
+        <>
+          <div className="mb-4 grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-center">
+            <SearchField
+              id="loans-find"
+              label="Find a loan"
+              placeholder="Tool, lender or borrower"
+              value={query}
+              onChange={setQuery}
+            />
+            <div
+              ref={tabsRef}
+              role="group"
+              aria-label="Filter by status"
+              className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+            >
+              <PillMarker />
+              {LOAN_FILTERS.filter(
+                (key) => key === 'all' || counts.has(key),
+              ).map((key) => (
+                <PillTab
+                  key={key}
+                  isActive={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {LOAN_FILTER_LABELS[key]}
+                  <span className="num opacity-70">{counts.get(key)}</span>
+                </PillTab>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState title="No loans match">
+              Try another name, or show all loans.
+            </EmptyState>
+          ) : (
+            <div className="sheet overflow-x-clip">
+              <table className="ruled-table">
+                <caption className="visually-hidden">All loans</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Tool</th>
+                    <th scope="col">Lender to borrower</th>
+                    <th scope="col">Dates</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Latest automation</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((loan) => (
+                    <tr key={loan._id}>
+                      <td className="text-ink font-medium">{loan.toolName}</td>
+                      <td data-label="Lender to borrower" className="text-sm">
+                        {loan.lender.displayName} to {loan.borrower.displayName}
+                      </td>
+                      <td data-label="Dates">
+                        <LoanDates
+                          loan={{ ...loan, tool: null, activity: [] }}
+                        />
+                      </td>
+                      <td data-label="Status">
+                        <LoanStatusChip
+                          loan={{ ...loan, tool: null, activity: [] }}
+                        />
+                      </td>
+                      <td data-label="Latest automation" data-wide>
+                        <ActivityList items={loan.activity.slice(0, 1)} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </Section>
   );
@@ -293,80 +363,105 @@ function AllLoans() {
 function Users() {
   const users = useQuery(api.admin.listUsers);
   const [change, setChange] = useState<TrustChange | null>(null);
+  const [query, setQuery] = useState('');
   if (!users) return <SkeletonRows rows={2} />;
+  const shown = users.filter((user) =>
+    matchesWords(query, [user.displayName, user.email]),
+  );
   return (
     <Section id="users-heading" title="Neighbours and trusted lenders">
-      <div className="sheet overflow-x-clip">
-        <table className="ruled-table">
-          <caption className="visually-hidden">Neighbours</caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Email</th>
-              <th scope="col">Listings</th>
-              <th scope="col">
-                <span className="visually-hidden">Action</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user._id}>
-                <td>
-                  <span className="text-ink inline-flex flex-wrap items-center gap-2 font-medium">
-                    {user.displayName}
-                    {user.isSelf ? (
-                      <span className="text-muted text-sm font-normal">
-                        you
-                      </span>
-                    ) : null}
-                    {user.isTrustedLender ? (
-                      <Chip tone="in">
-                        <BadgeCheck className="size-3.5" aria-hidden /> Trusted
-                      </Chip>
-                    ) : null}
-                    {user.role === 'admin' ? (
-                      <Chip tone="ink">Admin</Chip>
-                    ) : null}
-                  </span>
-                </td>
-                <td data-label="Email" data-wide className="text-sm break-all">
-                  {user.email ?? 'no verified email'}
-                </td>
-                <td data-label="Listings" className="num">
-                  {user.activeListings}
-                </td>
-                <td className="text-right max-md:text-left">
-                  <Button
-                    onClick={() =>
-                      setChange({
-                        userId: user._id,
-                        name: user.displayName,
-                        isTrusted: !user.isTrustedLender,
-                      })
-                    }
-                  >
-                    {user.isTrustedLender ? (
-                      <>
-                        <BadgeX className="size-3.5" aria-hidden /> Revoke trust
-                      </>
-                    ) : (
-                      <>
-                        <BadgeCheck className="size-3.5" aria-hidden /> Mark
-                        trusted
-                      </>
-                    )}
-                    {/* Every row has this button; say whose it is. */}
-                    <span className="visually-hidden">
-                      , {user.displayName}
-                    </span>
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mb-4 max-w-80">
+        <SearchField
+          id="users-find"
+          label="Find a neighbour"
+          placeholder="Name or email"
+          value={query}
+          onChange={setQuery}
+        />
       </div>
+      {shown.length === 0 ? (
+        <EmptyState title={`No one called “${query.trim()}”`}>
+          Try part of their name or email.
+        </EmptyState>
+      ) : (
+        <div className="sheet overflow-x-clip">
+          <table className="ruled-table">
+            <caption className="visually-hidden">Neighbours</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Email</th>
+                <th scope="col">Listings</th>
+                <th scope="col">
+                  <span className="visually-hidden">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((user) => (
+                <tr key={user._id}>
+                  <td>
+                    <span className="text-ink inline-flex flex-wrap items-center gap-2 font-medium">
+                      {user.displayName}
+                      {user.isSelf ? (
+                        <span className="text-muted text-sm font-normal">
+                          you
+                        </span>
+                      ) : null}
+                      {user.isTrustedLender ? (
+                        <Chip tone="in">
+                          <BadgeCheck className="size-3.5" aria-hidden />{' '}
+                          Trusted
+                        </Chip>
+                      ) : null}
+                      {user.role === 'admin' ? (
+                        <Chip tone="ink">Admin</Chip>
+                      ) : null}
+                    </span>
+                  </td>
+                  <td
+                    data-label="Email"
+                    data-wide
+                    className="text-sm break-all"
+                  >
+                    {user.email ?? 'no verified email'}
+                  </td>
+                  <td data-label="Listings" className="num">
+                    {user.activeListings}
+                  </td>
+                  <td className="text-right max-md:text-left">
+                    <Button
+                      onClick={() =>
+                        setChange({
+                          userId: user._id,
+                          name: user.displayName,
+                          isTrusted: !user.isTrustedLender,
+                        })
+                      }
+                    >
+                      {user.isTrustedLender ? (
+                        <>
+                          <BadgeX className="size-3.5" aria-hidden /> Revoke
+                          trust
+                        </>
+                      ) : (
+                        <>
+                          <BadgeCheck className="size-3.5" aria-hidden /> Mark
+                          trusted
+                        </>
+                      )}
+                      {/* Every row has this button; say whose it is. */}
+                      <span className="visually-hidden">
+                        , {user.displayName}
+                      </span>
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <TrustDialog change={change} onClose={() => setChange(null)} />
     </Section>
   );

@@ -155,3 +155,51 @@ export function borrowerRecordLine(record: {
   if (borrowed === 1) return 'Borrowed once, and it came back late';
   return `Borrowed ${times}, ${late} came back late`;
 }
+
+// Case and accents don't matter: "jose" finds José.
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Every word of the query appears somewhere in the fields, in any order. */
+export function matchesWords(
+  query: string,
+  fields: (string | null | undefined)[],
+): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = fold(fields.filter(Boolean).join(' '));
+  return words.every((word) => text.includes(word));
+}
+
+export const LOAN_FILTERS = [
+  'all',
+  'pending',
+  'upcoming',
+  'out',
+  'overdue',
+  'returned',
+  'closed',
+] as const;
+export type LoanFilter = (typeof LOAN_FILTERS)[number];
+
+export const LOAN_FILTER_LABELS: Record<LoanFilter, string> = {
+  all: 'All',
+  pending: 'Pending',
+  upcoming: 'Approved',
+  out: 'Out now',
+  overdue: 'Overdue',
+  returned: 'Returned',
+  closed: 'Declined or cancelled',
+};
+
+/** The admin filter a loan falls under. */
+export function loanFilterOf(loan: {
+  status: LoanStatus;
+  phase: Phase;
+}): Exclude<LoanFilter, 'all'> {
+  if (loan.status === 'requested') return 'pending';
+  if (loan.status === 'returned') return 'returned';
+  if (loan.status !== 'approved') return 'closed';
+  if (loan.phase === 'overdue') return 'overdue';
+  return loan.phase === 'active' ? 'out' : 'upcoming';
+}

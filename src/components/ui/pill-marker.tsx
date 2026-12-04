@@ -1,6 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+
+import { cx } from './primitives';
 
 const ACTIVE = ':scope > [aria-current="page"], :scope > [aria-pressed="true"]';
 
@@ -76,4 +78,29 @@ export function usePillMarker<T extends HTMLElement>(
 
 export function PillMarker() {
   return <span aria-hidden className="pill-marker" />;
+}
+
+/** A tab for a row with a PillMarker; aria-pressed marks the current one. */
+export function PillTab({
+  isActive,
+  onClick,
+  children,
+}: {
+  isActive: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={isActive}
+      className={cx(
+        'pill-tab relative inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pill)] px-3 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--dur-micro)] active:translate-y-px',
+        !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
+      )}
+    >
+      {children}
+    </button>
+  );
 }
