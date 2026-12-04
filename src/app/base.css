@@ -29,6 +29,10 @@ body {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+/* A dialog takes focus itself on open; it's a container, not a control. */
+dialog:focus-visible {
+  outline: none;
+}
 a {
   color: inherit;
   text-decoration-thickness: 1px;

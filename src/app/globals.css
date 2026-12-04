@@ -513,6 +513,8 @@
     display: flex;
     justify-content: flex-end;
     gap: 0.5rem;
+    /* Collapses with a form's own gap, so every dialog gets the same. */
+    margin-top: var(--space-lg);
   }
   @media (width < 40rem) {
     .modal[open] {

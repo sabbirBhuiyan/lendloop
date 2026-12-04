@@ -78,7 +78,7 @@ export function TrustDialog({
           <Input
             id="trust-reason"
             name="reason"
-            autoFocus
+            data-autofocus
             autoComplete="off"
             maxLength={LIMITS.trustReasonMax}
             aria-describedby="trust-reason-hint"

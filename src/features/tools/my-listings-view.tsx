@@ -192,7 +192,7 @@ function DeleteDialog({
     >
       <FormError message={error} />
       <div className="dialog-actions">
-        <Button variant="quiet" onClick={close} autoFocus>
+        <Button variant="quiet" onClick={close} data-autofocus>
           Keep it
         </Button>
         <Button

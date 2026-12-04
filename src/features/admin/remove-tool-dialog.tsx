@@ -49,7 +49,7 @@ export function RemoveToolDialog({
           <Input
             id="removal-reason"
             name="reason"
-            autoFocus
+            data-autofocus
             required
             aria-required
             minLength={LIMITS.removalReasonMin}

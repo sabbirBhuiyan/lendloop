@@ -34,6 +34,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -59,7 +60,14 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (isOpen && !dialog.open) dialog.showModal();
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+      // React's autoFocus fires while the dialog is still closed, so the
+      // field to start in is marked data-autofocus; else the dialog itself.
+      const start = dialog.querySelector<HTMLElement>('[data-autofocus]');
+      if (start) start.focus();
+      else if (document.activeElement === closeRef.current) dialog.focus();
+    }
     if (!isOpen && dialog.open) dialog.close();
   }, [isOpen]);
   useKeyboardInset(ref, isOpen);
@@ -74,6 +82,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       // React passes a nested dialog's close event up to this one (the
       // full-screen photos open over a dialog): only our own counts.
       onClose={(event) => {
@@ -113,6 +122,7 @@ export function Dialog({
               {shown.title}
             </h2>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               className="text-paper relative -mr-2 grid size-9 place-items-center rounded-[var(--radius-pill)] after:absolute after:-inset-1 after:content-['']"

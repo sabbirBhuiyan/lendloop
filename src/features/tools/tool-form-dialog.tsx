@@ -140,7 +140,7 @@ function ToolForm({
           aria-required
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? 'tool-name-error' : undefined}
-          autoFocus
+          data-autofocus
           autoComplete="off"
           maxLength={LIMITS.toolNameMax}
           value={form.name}
