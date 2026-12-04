@@ -84,7 +84,13 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${display.variable} ${text.variable} ${mono.variable} h-full`}
     >
       <body className="flex min-h-full flex-col">
-        <ClerkProvider appearance={clerkAppearance}>
+        <ClerkProvider
+          appearance={clerkAppearance}
+          // In-app pages, so no link Clerk makes leads to its hosted ones.
+          signInUrl="/sign-in"
+          signUpUrl="/sign-up"
+          afterSignOutUrl="/"
+        >
           <ConvexClientProvider>{children}</ConvexClientProvider>
         </ClerkProvider>
         <Toaster

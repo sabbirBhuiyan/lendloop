@@ -7,7 +7,7 @@ import { convexSiteUrl } from './lib/convex-site-url';
  * and sets the Content-Security-Policy. It deliberately does no path-based
  * auth: Clerk now recommends resource-based checks, and here the resources
  * live in Convex, where every function checks identity and role itself.
- * The signed-in layout also calls `auth.protect()` for a fast redirect.
+ * Signed out, the app shell shows a sign-in card instead of the page.
  */
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL ?? '';
 // Queries over the websocket; photo uploads to the HTTP actions (.site).
@@ -21,6 +21,8 @@ const convexOrigins = [
 ];
 
 export default clerkMiddleware({
+  signInUrl: '/sign-in',
+  signUpUrl: '/sign-up',
   // Clerk merges its own required sources (Frontend API, img.clerk.com,
   // Cloudflare challenges...) with ours. Shipped as Report-Only and
   // promoted to enforcing after a staging soak: see README → Production.

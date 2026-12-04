@@ -19,13 +19,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { appErrorOf, reportError } from '@/lib/report-error';
 
 import { ConnectionNotice } from './connection-notice';
 import { Logo } from './logo';
+import { HowLoansWork, SiteFooter } from './site-sections';
 import { PillMarker, usePillMarker } from './ui/pill-marker';
 import { Button, Chip, EmptyState, SkeletonRows, cx } from './ui/primitives';
 
@@ -71,6 +72,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </AuthLoading>
         <Unauthenticated>
           <SignedOutNotice />
+          {/* Someone new from a shared link learns what this is first. */}
+          <section
+            aria-labelledby="how-heading"
+            className="mt-[var(--section-gap-s)]"
+          >
+            <HowLoansWork headingId="how-heading" />
+          </section>
         </Unauthenticated>
         <Authenticated>
           <EnsureUser>{children}</EnsureUser>
@@ -79,6 +87,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Authenticated>
         <TabBar />
       </Authenticated>
+      <Unauthenticated>
+        <SiteFooter />
+      </Unauthenticated>
       <ConnectionNotice />
     </div>
   );
@@ -261,19 +272,28 @@ function EnsureUser({ children }: { children: ReactNode }) {
 }
 
 function SignedOutNotice() {
+  const searchParams = useSearchParams();
+  const isSharedTool = searchParams.has('tool');
+  // Back to this exact page (a shared tool's link included) after either.
+  const [here] = useState(() => window.location.href);
   return (
-    <div className="entry mx-auto max-w-md">
+    <div className="entry fade-in mx-auto max-w-md">
       <div className="entry-head">
         <h1 className="text-paper font-body text-md font-medium tracking-normal">
-          Sign in to continue
+          {isSharedTool ? 'A neighbour shared a tool' : 'Sign in to continue'}
         </h1>
       </div>
       <div className="p-6">
         <p className="mb-6">
-          The board, your listings and your requests are only visible to
-          signed-in neighbours.
+          {isSharedTool
+            ? 'Sign in or create an account to see it. Listings are only visible to signed-in neighbours.'
+            : 'The board, your listings and your requests are only visible to signed-in neighbours.'}
         </p>
-        <SignInButton mode="modal">
+        <SignInButton
+          mode="modal"
+          forceRedirectUrl={here}
+          signUpForceRedirectUrl={here}
+        >
           <button type="button" className="btn btn-primary whitespace-nowrap">
             Sign in to lend or borrow
           </button>

@@ -37,6 +37,8 @@ export const clerkAppearance = {
       fontFamily: 'var(--font-display)',
       fontWeight: 600,
       letterSpacing: '-0.02em',
+      // The app's h1 measure would push it off centre.
+      maxWidth: 'none',
     },
     formFieldInput: {
       border: '1px solid var(--color-muted)',
