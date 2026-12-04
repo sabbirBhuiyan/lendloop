@@ -90,6 +90,13 @@ select,
 textarea {
   font: inherit;
 }
+/* Tailwind's reset gives buttons the arrow cursor. */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+select:not(:disabled),
+summary {
+  cursor: pointer;
+}
 .container {
   width: 100%;
   max-width: var(--container);

@@ -64,6 +64,13 @@ export function Dialog({
   }, [isOpen]);
   useKeyboardInset(ref, isOpen);
 
+  // A click on the backdrop closes it, unless a form inside has been used.
+  const isPressOutside = useRef(false);
+  const isTouched = useRef(false);
+  useEffect(() => {
+    if (isOpen) isTouched.current = false;
+  }, [isOpen]);
+
   return (
     <dialog
       ref={ref}
@@ -71,6 +78,21 @@ export function Dialog({
       // full-screen photos open over a dialog): only our own counts.
       onClose={(event) => {
         if (event.target === event.currentTarget) onClose();
+      }}
+      onPointerDown={(event) => {
+        isPressOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        const isOutside =
+          isPressOutside.current && event.target === event.currentTarget;
+        isPressOutside.current = false;
+        if (isOutside && !isTouched.current) onClose();
+      }}
+      onInputCapture={() => {
+        isTouched.current = true;
+      }}
+      onClickCapture={(event) => {
+        if ((event.target as Element).closest('form')) isTouched.current = true;
       }}
       aria-labelledby={titleId}
       aria-describedby={shown?.description ? descriptionId : undefined}
