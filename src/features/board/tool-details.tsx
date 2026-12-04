@@ -11,6 +11,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { PhotoGallery } from '@/components/photo-gallery';
+import { ShareButton } from '@/components/share-button';
 import type { ToolPhoto } from '@/components/tool-photo';
 import { Dialog } from '@/components/ui/dialog';
 import { Button, Chip } from '@/components/ui/primitives';
@@ -165,6 +166,11 @@ function Details({
       </dl>
 
       <div className="dialog-actions">
+        <ShareButton
+          title={tool.name}
+          path={`/board?tool=${tool._id}`}
+          className="sm:mr-auto"
+        />
         <Button variant="quiet" onClick={onClose}>
           Close
         </Button>

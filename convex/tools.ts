@@ -167,6 +167,20 @@ export const listBoard = userQuery({
   },
 });
 
+/** One board row, for a shared link to a tool the board didn't load. */
+export const getBoardTool = userQuery({
+  // A string, not v.id: a mangled link gets null, not an error.
+  args: { toolId: v.string() },
+  returns: v.union(boardToolView, v.null()),
+  handler: async (ctx, { toolId }) => {
+    const id = ctx.db.normalizeId('tools', toolId);
+    const tool = id ? await ctx.db.get('tools', id) : null;
+    if (!tool || tool.status !== 'active') return null;
+    const [row] = await toBoardTools(ctx, [tool]);
+    return row ?? null;
+  },
+});
+
 export const listMine = userQuery({
   args: {},
   returns: v.array(myToolView),

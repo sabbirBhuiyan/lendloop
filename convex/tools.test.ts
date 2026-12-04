@@ -181,6 +181,29 @@ describe('board', () => {
     ]);
     expect(await names({ search: '   ' })).toHaveLength(2);
   });
+
+  it('opens a shared link to one tool, signed in only', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const viewer = await createPerson(t, 'Sam');
+    const toolId = await owner.as.mutation(api.tools.create, sampleTool);
+
+    const row = await viewer.as.query(api.tools.getBoardTool, { toolId });
+    expect(row?.name).toBe('Cordless drill');
+    expect(row?.isMine).toBe(false);
+    expect(JSON.stringify(row)).not.toContain('@');
+    await expect(t.query(api.tools.getBoardTool, { toolId })).rejects.toThrow(
+      /sign in/i,
+    );
+    // A mangled link and a deleted listing both come back empty.
+    expect(
+      await viewer.as.query(api.tools.getBoardTool, { toolId: 'not-an-id' }),
+    ).toBeNull();
+    await owner.as.mutation(api.tools.remove, { toolId });
+    expect(
+      await viewer.as.query(api.tools.getBoardTool, { toolId }),
+    ).toBeNull();
+  });
 });
 
 describe('listing edge cases', () => {

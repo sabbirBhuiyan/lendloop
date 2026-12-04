@@ -29,6 +29,7 @@ import {
   SkeletonRows,
   cx,
 } from '@/components/ui/primitives';
+import { Dialog } from '@/components/ui/dialog';
 import { RemoveToolDialog } from '@/features/admin/remove-tool-dialog';
 import { RequestDialog } from '@/features/loans/request-dialog';
 import { CategoryGlyph } from '@/components/category-icon';
@@ -98,9 +99,20 @@ export function BoardView() {
   const [removing, setRemoving] = useState<BoardTool | null>(null);
   // The open tool lives in the URL (?tool=<id>), so a link to it opens it.
   const viewingId = searchParams.get('tool');
-  const viewing = viewingId
-    ? (tools?.find((tool) => tool._id === viewingId) ?? null)
-    : null;
+  const listed = viewingId
+    ? tools?.find((tool) => tool._id === viewingId)
+    : undefined;
+  // A shared link can name a tool the board didn't load (search, category,
+  // or past the first 200): fetch that one.
+  const linked = useQuery(
+    api.tools.getBoardTool,
+    viewingId && tools && !listed && !isSwitching
+      ? { toolId: viewingId }
+      : 'skip',
+  );
+  const viewing = listed ?? linked ?? null;
+  const isLinkGone =
+    viewingId !== null && !listed && !isSwitching && linked === null;
   // Mounted (and so downloaded) from the first sign someone wants a tool.
   const [isDetailsWanted, setIsDetailsWanted] = useState(viewingId !== null);
   // A lender's profile, picked by one of their tools (see people.ts).
@@ -266,6 +278,18 @@ export function BoardView() {
         </div>
       )}
 
+      <Dialog
+        isOpen={isLinkGone}
+        onClose={() => setViewingId(null)}
+        title="Tool not found"
+        description="The lender may have taken it down, or the link was cut short."
+      >
+        <div className="dialog-actions">
+          <Button variant="primary" onClick={() => setViewingId(null)}>
+            See the board
+          </Button>
+        </div>
+      </Dialog>
       {isDetailsWanted ? (
         <ToolDetails
           tool={viewing}
