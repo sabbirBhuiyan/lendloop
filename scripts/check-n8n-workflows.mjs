@@ -116,6 +116,24 @@ for (const file of files) {
   }
 }
 
+// Both emails share one layout, pasted into each Code node: keep them equal.
+const LAYOUT =
+  /\/\/ --- LendLoop email layout[\s\S]*?\/\/ --- end LendLoop email layout ---/;
+const layouts = files.flatMap((file) =>
+  JSON.parse(readFileSync(join(DIR, file), 'utf8'))
+    .nodes.map((node) => node.parameters?.jsCode?.match(LAYOUT)?.[0])
+    .filter(Boolean)
+    .map((layout) => ({ file, layout })),
+);
+if (layouts.length !== 2)
+  problems.push(
+    `expected the email layout in 2 nodes, found ${layouts.length}`,
+  );
+else if (layouts[0].layout !== layouts[1].layout)
+  problems.push(
+    `email layout differs between ${layouts[0].file} and ${layouts[1].file}`,
+  );
+
 if (problems.length > 0) {
   console.error(`n8n workflow check failed:\n  - ${problems.join('\n  - ')}`);
   process.exit(1);

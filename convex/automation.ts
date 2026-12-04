@@ -6,6 +6,7 @@
 import { v } from 'convex/values';
 
 import { internalMutation, internalQuery } from './_generated/server';
+import { getConfig } from './lib/config';
 import { isIsoDate } from './lib/dates';
 import { daysOverdue, reminderKeyFor } from './lib/loanRules';
 import { log } from './lib/log';
@@ -21,6 +22,7 @@ export type OverdueLoan = {
   tool: { name: string };
   borrower: { email: string; firstName: string };
   lender: { firstName: string };
+  actionUrl: string;
 };
 
 /**
@@ -38,6 +40,7 @@ export const overdueLoans = internalQuery({
       )
       .take(OVERDUE_BATCH_LIMIT);
 
+    const actionUrl = new URL('/requests', getConfig().APP_URL).toString();
     const due: OverdueLoan[] = [];
     let skippedNoEmail = 0;
     for (const loan of loans) {
@@ -65,6 +68,7 @@ export const overdueLoans = internalQuery({
         tool: { name: tool?.name ?? 'a borrowed tool' },
         borrower: { email: borrower.email, firstName: borrower.displayName },
         lender: { firstName: lender?.displayName ?? 'the owner' },
+        actionUrl,
       });
     }
     return {

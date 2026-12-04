@@ -68,10 +68,11 @@ describe('outbox delivery (Convex -> n8n)', () => {
         firstName: 'Maya',
       },
       tool: { name: 'Cordless drill' },
+      borrower: { firstName: 'Sam' },
       period: { start: '2026-06-12', end: '2026-06-13' },
       actionUrl: 'http://localhost:3000/incoming',
     });
-    // Data minimisation: nothing about the borrower, the note or the tool's description.
+    // Data minimisation: the borrower's first name only; no email, note or description.
     expect(body).not.toContain('sam@');
     expect(body).not.toContain('shelf');
     expect(body).not.toContain('batteries');
@@ -91,6 +92,28 @@ describe('outbox delivery (Convex -> n8n)', () => {
     expect(event).toMatchObject({ status: 'delivered', attempts: 1 });
   });
 
+  it('names the lender, not their email, to the borrower', async () => {
+    const { t, lender, loanId } = await withRequest();
+    await lender.as.mutation(api.loans.approve, { loanId });
+    const approvedId = await t.run(async (ctx) => {
+      const events = await ctx.db.query('outbox').collect();
+      return events.find((event) => event.type === 'loan.approved')!._id;
+    });
+    const calls = stubFetch(200);
+
+    await t.action(internal.outbox.deliver, { outboxId: approvedId });
+    const body = String(calls[0]!.init.body);
+    const payload = JSON.parse(body);
+    expect(payload.recipient).toEqual({
+      role: 'borrower',
+      email: 'sam@lendloop.test',
+      firstName: 'Sam',
+    });
+    expect(payload.lender).toEqual({ firstName: 'Maya' });
+    expect(payload).not.toHaveProperty('borrower');
+    expect(payload.actionUrl).toBe('http://localhost:3000/requests');
+    expect(body).not.toContain('maya@');
+  });
   it('schedules a retry with backoff on 5xx, then dead-letters after max attempts', async () => {
     const { t, outboxId, loanId } = await withRequest();
     stubFetch(503);
@@ -225,6 +248,7 @@ describe('n8n -> Convex HTTP endpoints', () => {
           tool: { name: 'Cordless drill' },
           borrower: { email: 'sam@lendloop.test', firstName: 'Sam' },
           lender: { firstName: 'Maya' },
+          actionUrl: 'http://localhost:3000/requests',
         },
       ],
     });

@@ -32,9 +32,8 @@ const MAX_ERROR_LENGTH = 200;
 
 /**
  * Versioned contract sent to n8n. Deliberately minimal: the recipient's
- * first name and email (needed to send the message), the tool name and the
- * dates. Nothing about the other party, no notes, no descriptions. The email
- * links back to the app for anything else.
+ * first name and email, the other party's first name, the tool name, the
+ * dates and one link into the app. No other emails, notes or descriptions.
  */
 export type LoanEventPayload = {
   schemaVersion: 1;
@@ -44,6 +43,9 @@ export type LoanEventPayload = {
   loanId: string;
   recipient: { role: 'lender' | 'borrower'; email: string; firstName: string };
   tool: { name: string };
+  /** The other party, by first name (members see it in the app anyway). */
+  lender?: { firstName: string };
+  borrower?: { firstName: string };
   period: { start: string; end: string };
   actionUrl: string;
 };
@@ -78,11 +80,13 @@ async function buildPayload(
   if (!loan) return { status: 'undeliverable', error: 'loan_missing' };
   const recipientId =
     event.recipient === 'lender' ? loan.ownerId : loan.borrowerId;
-  const [tool, recipient] = await Promise.all([
+  const otherId = event.recipient === 'lender' ? loan.borrowerId : loan.ownerId;
+  const [tool, recipient, other] = await Promise.all([
     ctx.db.get('tools', loan.toolId),
     ctx.db.get('users', recipientId),
+    ctx.db.get('users', otherId),
   ]);
-  if (!tool || !recipient)
+  if (!tool || !recipient || !other)
     return { status: 'undeliverable', error: 'record_missing' };
   if (!recipient.email) {
     return { status: 'undeliverable', error: 'recipient_email_missing' };
@@ -102,6 +106,9 @@ async function buildPayload(
         firstName: recipient.displayName,
       },
       tool: { name: tool.name },
+      ...(event.recipient === 'lender'
+        ? { borrower: { firstName: other.displayName } }
+        : { lender: { firstName: other.displayName } }),
       period: { start: loan.startDate, end: loan.endDate },
       actionUrl: new URL(path, appUrl).toString(),
     },
