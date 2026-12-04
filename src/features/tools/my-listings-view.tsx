@@ -37,9 +37,20 @@ export function MyListingsView() {
     name: string;
   } | null>(null);
 
+  // ?edit=<id> (Manage on the board) opens that tool's form once it loads.
+  const editId = searchParams.get('edit');
+  const [openedEdit, setOpenedEdit] = useState<string | null>(null);
+  if (editId && editId !== openedEdit && tools) {
+    setOpenedEdit(editId);
+    const tool = tools.find((t) => t._id === editId);
+    if (tool) setDraft(tool);
+  }
+
   const closeForm = () => {
     setDraft(null);
-    if (searchParams.has('new')) router.replace(pathname, { scroll: false });
+    if (searchParams.has('new') || searchParams.has('edit')) {
+      router.replace(pathname, { scroll: false });
+    }
   };
 
   const listButton = (

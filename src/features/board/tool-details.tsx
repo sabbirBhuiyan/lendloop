@@ -19,6 +19,7 @@ import { CONDITION_MEANINGS } from '@/features/tools/condition-scale';
 import { formatDate } from '@/lib/format';
 
 export type DetailedTool = {
+  _id: string;
   name: string;
   category: ToolCategory;
   condition: ToolCondition;
@@ -168,7 +169,10 @@ function Details({
           Close
         </Button>
         {tool.isMine ? (
-          <Link href="/listings" className="btn btn-sm whitespace-nowrap">
+          <Link
+            href={`/listings?edit=${tool._id}`}
+            className="btn btn-sm whitespace-nowrap"
+          >
             Manage
           </Link>
         ) : tool.myPendingRequest ? (
