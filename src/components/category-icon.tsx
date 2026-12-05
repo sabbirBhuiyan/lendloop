@@ -1,23 +1,96 @@
 import type { ToolCategory } from '@convex/lib/domain';
 import {
+  Anvil,
+  Armchair,
+  Axe,
+  Baby,
+  Backpack,
+  BatteryCharging,
+  Bed,
   Bike,
+  Binoculars,
   Box,
+  BrickWall,
+  Brush,
+  Cable,
+  CakeSlice,
+  Camera,
+  Car,
+  Caravan,
+  ChefHat,
+  Coffee,
   CookingPot,
+  Droplets,
+  Dumbbell,
+  Fan,
+  Fence,
+  FishingHook,
+  Flame,
+  Flashlight,
+  Flower2,
+  Gamepad2,
+  Gauge,
   Hammer,
+  HardHat,
+  Heater,
+  IceCreamCone,
+  Kayak,
+  Laptop,
+  Lightbulb,
+  Magnet,
+  Mic,
+  Microwave,
+  Package,
+  PaintBucket,
+  Paintbrush,
   PaintRoller,
+  Pickaxe,
+  Popcorn,
+  Printer,
+  Projector,
+  Radio,
+  Refrigerator,
   Ruler,
+  Sailboat,
+  Sandwich,
+  Scale,
+  Scissors,
+  Shirt,
   Shovel,
+  Shrub,
+  Snowflake,
+  Soup,
+  Speaker,
   SprayCan,
+  Sprout,
+  Telescope,
   Toolbox,
+  Tractor,
+  TreePine,
+  Truck,
+  Tv,
+  Utensils,
+  Volleyball,
+  Wallpaper,
+  WashingMachine,
   Wrench,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import {
+  iconKeyFor,
+  type GlyphName,
+  type IconKey,
+  type LucideName,
+} from './tool-icon-rules';
+
 /*
  * Tool icons. Lucide covers the common hand tools; the things it draws
  * poorly or not at all (drill, saw, ladder, tent, stove, stand mixer, hedge
- * trimmer, pressure washer, mower) are drawn here on the same 24px grid with
+ * trimmer, pressure washer, mower, wheelbarrow, leaf blower, sander, grinder,
+ * sack truck, barbecue, clamp) are drawn here on the same 24px grid with
  * the same round stroke, so the set reads as one family.
  */
 const GLYPHS = {
@@ -97,63 +170,157 @@ const GLYPHS = {
       <path d="M16.2 10h-2.4" />
     </>
   ),
-} satisfies Record<string, ReactNode>;
+  wheelbarrow: (
+    <>
+      <path d="M2.2 7.2h12.6l-2.4 6.3H5.6z" />
+      <circle cx="5.6" cy="18.3" r="2.6" />
+      <path d="M7.6 16.6 21.2 9.2" />
+      <path d="M12.4 14 14 20.8" />
+    </>
+  ),
+  blower: (
+    <>
+      <path d="M13 10a4 4 0 0 1 4-4h1.5a3 3 0 0 1 3 3v2.5a3 3 0 0 1-3 3H17a4 4 0 0 1-4-4z" />
+      <path d="M16.6 6 18.4 3h2.4" />
+      <path d="M13.3 9.4 4.2 13.8M14 12.8l-8.6 4.1" />
+      <path d="M4.2 13.8l1.2 3.1" />
+      <path d="M2.6 12.6 1.2 12M2.4 15.6H.9M3.2 18.6l-1.2.8" />
+    </>
+  ),
+  sander: (
+    <>
+      <path d="M4 17h16a1 1 0 0 1 1 1v.6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V18a1 1 0 0 1 1-1z" />
+      <path d="M6 17v-3.5a2.5 2.5 0 0 1 2.5-2.5h7a2.5 2.5 0 0 1 2.5 2.5V17" />
+      <path d="M8.5 11c0-3 1.6-5 3.5-5s3.5 2 3.5 5" />
+      <path d="M18 14h1.6a1.9 1.9 0 0 1 0 3.8" />
+      <path d="M9 14.2h6" />
+    </>
+  ),
+  grinder: (
+    <>
+      <path d="M10 8.5h8.5a3 3 0 0 1 3 3v0a3 3 0 0 1-3 3H10z" />
+      <path d="M6.5 8.5H10v6H6.5A1.5 1.5 0 0 1 5 13v-3a1.5 1.5 0 0 1 1.5-1.5z" />
+      <path d="M7 14.5v2.3M2.8 17.8h8.4" />
+      <path d="M3.6 16.4a3.6 2.2 0 0 1 6.8 0" />
+      <path d="M14 8.5V5" />
+    </>
+  ),
+  handtruck: (
+    <>
+      <path d="M6.5 2.5h3.2" />
+      <path d="M8.2 2.5 11.6 18.6h7.6" />
+      <circle cx="9.6" cy="19.4" r="2.2" />
+      <path d="M12.6 8.2l5-1 1.9 9-5 1z" />
+    </>
+  ),
+  grill: (
+    <>
+      <path d="M4 11.5a8 6.5 0 0 1 16 0z" />
+      <path d="M12 5V3" />
+      <path d="M4.5 13.5h15a7.5 4.5 0 0 1-15 0z" />
+      <path d="M8.2 17.4 6.4 21.6M15.8 17.4l1.8 4.2" />
+    </>
+  ),
+  clamp: (
+    <>
+      <path d="M5.5 3v18" />
+      <path d="M5.5 4h8.5v2.8" />
+      <path d="M5.5 16h8.5" />
+      <path d="M12.2 16v-6.2M10.4 9.8h3.6" />
+      <path d="M12.2 16v4.4M10.2 20.4h4" />
+    </>
+  ),
+} satisfies Record<GlyphName, ReactNode>;
 
-type GlyphName = keyof typeof GLYPHS;
-type IconRef = { glyph: GlyphName } | { lucide: LucideIcon };
-
-/** Specific names first; the first rule that matches the tool's name wins. */
-const NAME_RULES: [RegExp, IconRef][] = [
-  [/\bsaws?\b|chainsaw/, { glyph: 'saw' }],
-  [/hedge|trimmer|strimmer/, { glyph: 'trimmer' }],
-  [/mower/, { glyph: 'mower' }],
-  [/pressure|jet ?wash|\bwasher\b/, { glyph: 'washer' }],
-  [/stove|burner|camping cooker/, { glyph: 'stove' }],
-  [/mixer|blender|food processor/, { glyph: 'mixer' }],
-  [/\btent\b|gazebo/, { glyph: 'tent' }],
-  [/ladder|step ?stool|stepladder/, { glyph: 'ladder' }],
-  [/drill|\bdriver\b/, { glyph: 'drill' }],
-  [/hammer|mallet/, { lucide: Hammer }],
-  [/socket|spanner|wrench|ratchet/, { lucide: Wrench }],
-  [/shovel|spade|trowel/, { lucide: Shovel }],
-  [/paint|roller/, { lucide: PaintRoller }],
-  [/\bbike\b|bicycle/, { lucide: Bike }],
-  [/tape measure|\bmeasure\b|\blevel\b|ruler/, { lucide: Ruler }],
-  [/\bpot\b|\bpan\b|\bwok\b|casserole/, { lucide: CookingPot }],
-  [/vacuum|hoover|carpet|steam/, { lucide: SprayCan }],
-  [/tool ?box|tool ?kit/, { lucide: Toolbox }],
-];
-
-const CATEGORY_ICON: Record<ToolCategory, IconRef> = {
-  power_tools: { glyph: 'drill' },
-  hand_tools: { lucide: Hammer },
-  garden: { lucide: Shovel },
-  kitchen: { lucide: CookingPot },
-  camping: { glyph: 'tent' },
-  cleaning: { lucide: SprayCan },
-  ladders: { glyph: 'ladder' },
-  other: { lucide: Box },
+const LUCIDE: Record<LucideName, LucideIcon> = {
+  Anvil,
+  Armchair,
+  Axe,
+  Baby,
+  Backpack,
+  BatteryCharging,
+  Bed,
+  Bike,
+  Binoculars,
+  Box,
+  BrickWall,
+  Brush,
+  Cable,
+  CakeSlice,
+  Camera,
+  Car,
+  Caravan,
+  ChefHat,
+  Coffee,
+  CookingPot,
+  Droplets,
+  Dumbbell,
+  Fan,
+  Fence,
+  FishingHook,
+  Flame,
+  Flashlight,
+  Flower2,
+  Gamepad2,
+  Gauge,
+  Hammer,
+  HardHat,
+  Heater,
+  IceCreamCone,
+  Kayak,
+  Laptop,
+  Lightbulb,
+  Magnet,
+  Mic,
+  Microwave,
+  Package,
+  PaintBucket,
+  Paintbrush,
+  PaintRoller,
+  Pickaxe,
+  Popcorn,
+  Printer,
+  Projector,
+  Radio,
+  Refrigerator,
+  Ruler,
+  Sailboat,
+  Sandwich,
+  Scale,
+  Scissors,
+  Shirt,
+  Shovel,
+  Shrub,
+  Snowflake,
+  Soup,
+  Speaker,
+  SprayCan,
+  Sprout,
+  Telescope,
+  Toolbox,
+  Tractor,
+  TreePine,
+  Truck,
+  Tv,
+  Utensils,
+  Volleyball,
+  Wallpaper,
+  WashingMachine,
+  Wrench,
+  Zap,
 };
-
-function iconFor(category: ToolCategory, name?: string): IconRef {
-  const lower = name?.toLowerCase() ?? '';
-  return (
-    NAME_RULES.find(([pattern]) => pattern.test(lower))?.[1] ??
-    CATEGORY_ICON[category]
-  );
-}
 
 function Icon({
   icon,
   className,
   strokeWidth = 1.75,
 }: {
-  icon: IconRef;
+  icon: IconKey;
   className: string;
   strokeWidth?: number;
 }) {
   if ('lucide' in icon) {
-    const Lucide = icon.lucide;
+    const Lucide = LUCIDE[icon.lucide];
     return (
       <Lucide className={className} strokeWidth={strokeWidth} aria-hidden />
     );
@@ -184,7 +351,7 @@ export function CategoryGlyph({
   category: ToolCategory;
   className?: string;
 }) {
-  return <Icon icon={iconFor(category)} className={className} />;
+  return <Icon icon={iconKeyFor(category)} className={className} />;
 }
 
 /** A tool's icon at any size and weight, for illustration (the 404 board). */
@@ -201,7 +368,7 @@ export function ToolGlyph({
 }) {
   return (
     <Icon
-      icon={iconFor(category, name)}
+      icon={iconKeyFor(category, name)}
       className={className}
       strokeWidth={strokeWidth}
     />
@@ -233,7 +400,7 @@ export function ToolIcon({
       }
     >
       <Icon
-        icon={iconFor(category, name)}
+        icon={iconKeyFor(category, name)}
         className={isPhotoSize ? 'size-6' : 'size-5'}
       />
     </span>
