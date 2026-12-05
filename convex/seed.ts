@@ -21,6 +21,9 @@ const NEIGHBOURS = [
   { key: 'maya', displayName: 'Maya', isTrustedLender: true },
   { key: 'sam', displayName: 'Sam', isTrustedLender: false },
   { key: 'priya', displayName: 'Priya', isTrustedLender: true },
+  { key: 'leo', displayName: 'Leo', isTrustedLender: false },
+  { key: 'aisha', displayName: 'Aisha', isTrustedLender: true },
+  { key: 'tom', displayName: 'Tom', isTrustedLender: false },
 ] as const;
 type NeighbourKey = (typeof NEIGHBOURS)[number]['key'];
 
@@ -45,6 +48,13 @@ const TOOLS: {
     category: 'garden',
     condition: 'good',
     description: 'Electric, 50 cm blade. Extension cord not included.',
+  },
+  {
+    owner: 'maya',
+    name: 'Spirit level and tape measure',
+    category: 'hand_tools',
+    condition: 'good',
+    description: '120 cm level and an 8 m tape. Ideal for hanging shelves.',
   },
   {
     owner: 'sam',
@@ -88,6 +98,76 @@ const TOOLS: {
     condition: 'new',
     description: 'Single burner, gas canister not included.',
   },
+  {
+    owner: 'leo',
+    name: 'Lawn mower',
+    category: 'garden',
+    condition: 'good',
+    description: 'Petrol, self-propelled, 46 cm cut. Topped up with fuel.',
+  },
+  {
+    owner: 'leo',
+    name: 'Circular saw',
+    category: 'power_tools',
+    condition: 'like_new',
+    description: 'Fresh 24-tooth blade and a guide rail. Goggles in the case.',
+  },
+  {
+    owner: 'leo',
+    name: 'Paint roller and tray set',
+    category: 'other',
+    condition: 'new',
+    description: 'Two roller sizes, extension pole and drop cloth.',
+  },
+  {
+    owner: 'aisha',
+    name: 'Carpet cleaner',
+    category: 'cleaning',
+    condition: 'like_new',
+    description: 'Upright, with an upholstery tool. Shampoo sample included.',
+  },
+  {
+    owner: 'aisha',
+    name: 'Cast-iron casserole pot',
+    category: 'kitchen',
+    condition: 'good',
+    description: '6 litres, oven-safe lid. Feeds a crowd.',
+  },
+  {
+    owner: 'aisha',
+    name: 'Step ladder (5 tread)',
+    category: 'ladders',
+    condition: 'good',
+    description: 'Folds flat, with a tool tray on top.',
+  },
+  {
+    owner: 'aisha',
+    name: 'Bike repair stand',
+    category: 'other',
+    condition: 'fair',
+    description: 'Clamp stand, track pump and a set of tyre levers.',
+  },
+  {
+    owner: 'tom',
+    name: 'Impact driver',
+    category: 'power_tools',
+    condition: 'good',
+    description: 'Compact 18V, one battery. Takes standard hex bits.',
+  },
+  {
+    owner: 'tom',
+    name: 'Garden spade',
+    category: 'garden',
+    condition: 'worn',
+    description: 'Stainless blade, long handle. Well used but sharp.',
+  },
+  {
+    owner: 'tom',
+    name: 'Claw hammer',
+    category: 'hand_tools',
+    condition: 'good',
+    description: '16 oz, fibreglass handle.',
+  },
 ];
 
 async function ensureNeighbour(
@@ -113,11 +193,9 @@ async function ensureNeighbour(
 export const demo = internalMutation({
   args: { borrowerEmail: v.optional(v.string()) },
   handler: async (ctx, { borrowerEmail }) => {
-    const ids: Record<NeighbourKey, Id<'users'>> = {
-      maya: await ensureNeighbour(ctx, 'maya'),
-      sam: await ensureNeighbour(ctx, 'sam'),
-      priya: await ensureNeighbour(ctx, 'priya'),
-    };
+    const ids = {} as Record<NeighbourKey, Id<'users'>>;
+    for (const { key } of NEIGHBOURS)
+      ids[key] = await ensureNeighbour(ctx, key);
 
     const toolIds = new Map<string, Id<'tools'>>();
     for (const tool of TOOLS) {

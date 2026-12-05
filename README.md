@@ -1,21 +1,62 @@
-# LendLoop
+<p align="center">
+  <img src="src/app/icon.svg" width="72" height="72" alt="LendLoop logo: two linked rings on an orange tile">
+</p>
 
-**Borrow what you need. Lend what you don't.**
+<h1 align="center">LendLoop</h1>
+
+<p align="center"><strong>Borrow what you need. Lend what you don't.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/sabbirBhuiyan/lendloop/actions/workflows/ci.yml"><img src="https://github.com/sabbirBhuiyan/lendloop/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/Convex-reactive%20backend-ee342f" alt="Convex">
+  <img src="https://img.shields.io/badge/Clerk-Core%203-6c47ff?logo=clerk&logoColor=white" alt="Clerk Core 3">
+  <img src="https://img.shields.io/badge/n8n-3.4%20self--hosted-ea4b71?logo=n8n&logoColor=white" alt="n8n 3.4">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" alt="TypeScript strict">
+  <img src="https://img.shields.io/badge/tests-224%20passing-2f7d4f" alt="224 tests passing">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/landing.webp" width="880" alt="LendLoop landing page: the headline 'Borrow what you need. Lend what you don't.' beside a live list of tools available now, each with its name and category only">
+</p>
 
 A neighbourhood tool-lending board. Neighbours list tools, request them for a date range, approve or decline requests, and mark loans returned. n8n handles notifications and daily overdue reminders. Every call between the app and n8n is signed in both directions, and every write-back is idempotent.
 
 **Stack:** Next.js 16 (App Router, Cache Components) · Clerk (Core 3) · Convex · n8n 3.4 (self-hosted, Docker) · TypeScript (strict) · Tailwind CSS 4
 
+### See it work
+
+<p align="center">
+  <img src="docs/screenshots/demo.webp" width="880" alt="Live demo: Robin is on the tool board when Sam requests Robin's wheelbarrow from another device. A pop-up appears at once, Robin clicks Review, approves the request on Incoming requests, and a moment later the loan shows 'Sam notified by email', written back by n8n">
+</p>
+
+<p align="center"><em>A neighbour asks from another device; the lender sees it instantly, approves, and n8n's email confirmation lands on the loan seconds later. No refresh anywhere.</em></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/board.webp" alt="Tool board: every tool with its lender, Trusted Lender badges, live availability such as 'Out until 8 Dec', and category filters with counts"><br><sub><b>Board.</b> Live availability, category counts, Trusted Lender badges.</sub></td>
+    <td width="50%"><img src="docs/screenshots/incoming.webp" alt="Incoming requests: two requests waiting for an answer, each showing the borrower's record such as 'Borrowed 2 times, 1 came back late', their note, and that the lender was emailed"><br><sub><b>Incoming requests.</b> The borrower's record and note, before you decide.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/requests.webp" alt="My requests: an overdue tent with 'Overdue reminder sent to you by email', an approved pressure washer coming up, and a request waiting for an answer"><br><sub><b>My requests.</b> Every loan's story, including n8n's reminders.</sub></td>
+    <td><img src="docs/screenshots/admin.webp" alt="Admin console: Needs your attention shows a failed delivery, a failed n8n run, a notification waiting 11 minutes and two overdue loans; below, the dead-lettered event (http_401) with a Retry button and the failed run reported by the error workflow"><br><sub><b>Admin.</b> Failures surface with a fix: here a bad signature (401) and an SMTP outage, staged on purpose.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/email.webp" alt="Notification email sent by n8n: 'Aisha wants to borrow your Mitre saw', with the dates in bold and one 'Review the request' button"><br><sub><b>Email from n8n.</b> Signed payload in, one button out, first names only.</sub></td>
+    <td><img src="docs/screenshots/phones.webp" alt="LendLoop on a phone: the landing page and the tool board with a bottom tab bar"><br><sub><b>On a phone.</b> Same app, thumb-sized: bottom tab bar, cards instead of tables.</sub></td>
+  </tr>
+</table>
+
 **Built by** [Sabbir Rahman Bhuiyan](https://sabbirbhuiyan.com), Full-Stack Software Engineer. [Portfolio](https://sabbirbhuiyan.com), [email](mailto:sabbir0806@gmail.com), [GitHub](https://github.com/sabbirBhuiyan), [LinkedIn](https://linkedin.com/in/sabbirbhuiyan08). More in [§12](#12-author).
 
-|                  |                                                                                                                                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                                             |
-| Tests            | 184 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction, photo checks |
-| Photos           | Up to 3 per listing. Resized in the browser, checked and stripped of location data on the server, served only while on a listing, loaded only when someone reaches for them.                                          |
-| Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                                  |
-| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                                           |
-| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                                 |
+|                  |                                                                                                                                                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Convex functions | Role checks inside every function. Typed `env`. No `Date.now()` in queries. Return validators on every user-facing query.                                                                                                                 |
+| Tests            | 224 tests (`convex-test` + Vitest): authorization denial matrix, data minimisation, loan edge cases, outbox retries and dead-lettering, signed endpoints, replay protection, idempotency, log redaction, photo checks, tool-icon matching |
+| Photos           | Up to 3 per listing. Resized in the browser, checked and stripped of location data on the server, served only while on a listing, loaded only when someone reaches for them.                                                              |
+| Errors and logs  | Stable error codes end to end, route error boundaries worded by code, one JSON log shape (Convex, Next server, browser) with a PII backstop and request ids that trace each n8n call                                                      |
+| n8n              | 3 workflows: notification, daily reminders, error handler. Tested end to end against real Convex, n8n and SMTP, including SMTP outages and forged requests.                                                                               |
+| Quality gate     | `pnpm verify`: Prettier, ESLint (Next + official `@convex-dev` rules + type-aware `no-floating-promises`), `tsc`, tests, n8n secret/PII guard. CI also runs Gitleaks.                                                                     |
 
 ---
 
@@ -74,6 +115,8 @@ pnpm dev                  # http://localhost:3000
 | Mailpit inbox (every email lands here)               | http://localhost:8025 |
 | n8n editor (create the owner account on first visit) | http://localhost:5678 |
 
+<p align="center"><img src="docs/screenshots/mailpit.webp" width="720" alt="Mailpit inbox holding the emails n8n sent during a demo: new requests, approvals, a declined request and two overdue reminders"></p>
+
 ### Clerk setup (about 2 minutes)
 
 1. Create an application in the Clerk dashboard (email sign-in is enough).
@@ -93,7 +136,7 @@ pnpm dev                  # http://localhost:3000
 
 ### Try the whole flow
 
-1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"&lt;your first name&gt; wants to borrow your …"_ addressed to that neighbour, and your request shows **"Maya notified by email, just now"** (named for whoever you asked).
+1. Sign in, go to **Board**, request a tool from one of the six demo neighbours (Maya, Sam, Priya, Leo, Aisha or Tom). Mailpit receives _"&lt;your first name&gt; wants to borrow your …"_ addressed to that neighbour, and your request shows **"Maya notified by email, just now"** (named for whoever you asked).
 2. To act as a lender, list a tool under **My listings**. Sign in as a second user (another browser profile or a private window) and request it. Approve it under **Incoming requests**. No second inbox is needed: in a Clerk development app, any address containing `+clerk_test` (for example `jamie+clerk_test@example.com`) signs up with the code `424242`.
 3. Overdue reminders:
    ```bash
@@ -145,7 +188,7 @@ pnpm dev                  # http://localhost:3000
 | **Bonus:** up to 3 photos per listing (pick, drop or paste), a swipeable gallery and a full-screen view         | `src/features/tools/photo-picker.tsx`, `src/components/photo-gallery.tsx`, `convex/photos.ts` (see [Photos](#photos)) |
 | docker-compose for n8n                                                                                          | `docker-compose.yml` (n8n + Mailpit, auto-provisioned)                                                                |
 
-**Small additions.** Approving a request automatically declines overlapping pending requests, and those borrowers are notified. Deleting a listing declines its pending requests. Admins remove listings with an audited reason. Borrowers can withdraw a pending request. My requests groups loans by what needs attention (out with you, with "Due back in 2 days" or "Overdue by 3 days"; coming up; waiting; history), and every loan, on both sides, opens its full story: asked, answered or withdrawn, returned, and each email. A tool's name opens its panel (photos, condition, lender, booked dates, full description) at its own link, `/board?tool=<id>`, which its Share button copies (or hands to the phone's share sheet). The link opens the tool even when a filter or search would hide it, and someone signed out signs in or up first, then lands on it. The link holds only the id: no name or details reach link previews or anyone signed out. A lender's name opens their profile: first name, badge, how often they've lent, how quickly they usually answer, and what they lend now. A lender deciding on a request sees the borrower's record as totals ("Borrowed 5 times, all back on time"). Board search uses Convex search indexes on name and description, so it finds any listing, not only the 200 loaded. Each category filter shows how many tools it holds, from one capped index read per category (they hide while you search, because they count the whole board). Admin's loan filters show counts the same way. When a filter row is wider than the screen it scrolls sideways (swipe, trackpad, or arrow buttons for a mouse), and the chosen filter is always scrolled into view, even from a shared link. Admins can filter loans by status and name, and find neighbours by name or email. If the other person acts while you have the app open (a new request, an approval, a return), a pop-up says so, with a button to the right page. Per-user rate limits apply. The admin console opens with **Needs your attention**: failed deliveries, n8n runs that failed this week, a notification queue stuck for over 10 minutes, and overdue loans. Each card jumps to where it's dealt with (overdue opens the loans already filtered), and with nothing wrong it says "All clear". The counts come from one small query that uses indexes and stops at 100. Below it, automation health has a retry button for failed deliveries.
+**Small additions.** Approving a request automatically declines overlapping pending requests, and those borrowers are notified. Deleting a listing declines its pending requests. Admins remove listings with an audited reason. Borrowers can withdraw a pending request. My requests groups loans by what needs attention (out with you, with "Due back in 2 days" or "Overdue by 3 days"; coming up; waiting; history), and every loan, on both sides, opens its full story: asked, answered or withdrawn, returned, and each email. A tool's name opens its panel (photos, condition, lender, booked dates, full description) at its own link, `/board?tool=<id>`, which its Share button copies (or hands to the phone's share sheet). The link opens the tool even when a filter or search would hide it, and someone signed out signs in or up first, then lands on it. The link holds only the id: no name or details reach link previews or anyone signed out. A lender's name opens their profile: first name, badge, how often they've lent, how quickly they usually answer, and what they lend now. A lender deciding on a request sees the borrower's record as totals ("Borrowed 5 times, all back on time"). Board search uses Convex search indexes on name and description, so it finds any listing, not only the 200 loaded. Each category filter shows how many tools it holds, from one capped index read per category (they hide while you search, because they count the whole board). Admin's loan filters show counts the same way. When a filter row is wider than the screen it scrolls sideways (swipe, trackpad, or arrow buttons for a mouse), and the chosen filter is always scrolled into view, even from a shared link. Admins can filter loans by status and name, and find neighbours by name or email. If the other person acts while you have the app open (a new request, an approval, a return), a pop-up says so, with a button to the right page. Each tool gets an icon from its name (about 90 ordered, unit-tested rules: "hammer drill" is a drill, "coffee grinder" is coffee, "pressure cooker" is a pot), or its category's icon when the name matches none. Per-user rate limits apply. The admin console opens with **Needs your attention**: failed deliveries, n8n runs that failed this week, a notification queue stuck for over 10 minutes, and overdue loans. Each card jumps to where it's dealt with (overdue opens the loans already filtered), and with nothing wrong it says "All clear". The counts come from one small query that uses indexes and stops at 100. Below it, automation health has a retry button for failed deliveries.
 
 ---
 
