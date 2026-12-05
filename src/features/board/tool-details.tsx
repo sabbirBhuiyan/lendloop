@@ -115,7 +115,7 @@ function Details({
             {tool.owner.isTrustedLender ? (
               <span className="text-green inline-flex items-center gap-1 text-sm font-normal">
                 <BadgeCheck className="size-4" aria-hidden />
-                Trusted lender
+                Trusted Lender
               </span>
             ) : null}
           </span>

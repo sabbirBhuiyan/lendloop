@@ -14,7 +14,7 @@ const HOW = [
     figure: '09:00 daily',
   },
   {
-    title: 'Trusted lender badges',
+    title: 'Trusted Lender badges',
     line: 'Shown beside a lender’s first name once you sign in.',
     figure: 'first names only',
   },

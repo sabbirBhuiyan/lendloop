@@ -60,13 +60,13 @@ export function TrustDialog({
       onClose={close}
       title={
         isGranting
-          ? `Mark ${name} as a trusted lender`
+          ? `Mark ${name} as a Trusted Lender`
           : `Revoke ${name}’s trusted badge`
       }
       description={
         isGranting
-          ? `${name} gets a Trusted lender badge beside their name on the board, so borrowers know they lend reliably.`
-          : `The Trusted lender badge comes off ${name}’s name on the board. Their listings and loans are unchanged.`
+          ? `${name} gets a Trusted Lender badge beside their name on the board, so borrowers know they lend reliably.`
+          : `The Trusted Lender badge comes off ${name}’s name on the board. Their listings and loans are unchanged.`
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">

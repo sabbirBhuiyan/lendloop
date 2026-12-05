@@ -10,6 +10,7 @@ import {
   PillTab,
   usePillMarker,
 } from '@/components/ui/pill-marker';
+import { ScrollRow } from '@/components/ui/scroll-row';
 import { SearchField } from '@/components/ui/search-field';
 
 import {
@@ -36,6 +37,7 @@ import {
 } from '@/lib/format';
 import { usePerform } from '@/lib/use-perform';
 
+import { AttentionStrip } from './attention-strip';
 import { TrustDialog, type TrustChange } from './trust-dialog';
 
 /**
@@ -44,6 +46,8 @@ import { TrustDialog, type TrustChange } from './trust-dialog';
  */
 export function AdminView() {
   const me = useQuery(api.users.me);
+  // Lifted so the attention strip can open the loans on "Overdue".
+  const [loanFilter, setLoanFilter] = useState<LoanFilter>('all');
   if (me === undefined) return <SkeletonRows />;
   if (me?.role !== 'admin') {
     return (
@@ -56,11 +60,12 @@ export function AdminView() {
     <>
       <PageHeader
         title="Admin"
-        description="Moderation, trusted lenders, every loan, and the health of the n8n automations."
+        description="Moderation, Trusted Lenders, every loan, and the health of the n8n automations."
       />
       <div className="space-y-14">
+        <AttentionStrip onOverdue={() => setLoanFilter('overdue')} />
         <AutomationHealth />
-        <AllLoans />
+        <AllLoans filter={loanFilter} onFilter={setLoanFilter} />
         <Users />
         <AuditLog />
       </div>
@@ -165,7 +170,7 @@ function AutomationHealth() {
       </dl>
 
       {health.deadLetters.length > 0 ? (
-        <div className="sheet mt-4 overflow-x-clip">
+        <div id="failed-deliveries" className="sheet mt-4 overflow-x-clip">
           <table className="ruled-table">
             <caption className="visually-hidden">Failed deliveries</caption>
             <thead>
@@ -213,7 +218,7 @@ function AutomationHealth() {
       ) : null}
 
       {health.workflowFailures.length > 0 ? (
-        <div className="sheet mt-4 overflow-x-clip">
+        <div id="failed-runs" className="sheet mt-4 overflow-x-clip">
           <table className="ruled-table">
             <caption className="visually-hidden">
               Failed n8n runs, reported by the error workflow
@@ -255,10 +260,15 @@ function AutomationHealth() {
   );
 }
 
-function AllLoans() {
+function AllLoans({
+  filter,
+  onFilter: setFilter,
+}: {
+  filter: LoanFilter;
+  onFilter: (filter: LoanFilter) => void;
+}) {
   const loans = useQuery(api.admin.listLoans);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<LoanFilter>('all');
   const tabsRef = usePillMarker<HTMLDivElement>(filter);
   if (!loans) return <SkeletonRows rows={3} />;
   const counts = new Map<LoanFilter, number>([['all', loans.length]]);
@@ -291,26 +301,28 @@ function AllLoans() {
               value={query}
               onChange={setQuery}
             />
-            <div
-              ref={tabsRef}
-              role="group"
-              aria-label="Filter by status"
-              className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
-            >
-              <PillMarker />
-              {LOAN_FILTERS.filter(
-                (key) => key === 'all' || counts.has(key),
-              ).map((key) => (
-                <PillTab
-                  key={key}
-                  isActive={filter === key}
-                  onClick={() => setFilter(key)}
-                >
-                  {LOAN_FILTER_LABELS[key]}
-                  <span className="num opacity-70">{counts.get(key)}</span>
-                </PillTab>
-              ))}
-            </div>
+            <ScrollRow rowRef={tabsRef} activeKey={filter}>
+              <div
+                ref={tabsRef}
+                role="group"
+                aria-label="Filter by status"
+                className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+              >
+                <PillMarker />
+                {LOAN_FILTERS.filter(
+                  (key) => key === 'all' || counts.has(key),
+                ).map((key) => (
+                  <PillTab
+                    key={key}
+                    isActive={filter === key}
+                    onClick={() => setFilter(key)}
+                  >
+                    {LOAN_FILTER_LABELS[key]}
+                    <span className="pill-count">{counts.get(key)}</span>
+                  </PillTab>
+                ))}
+              </div>
+            </ScrollRow>
           </div>
           {shown.length === 0 ? (
             <EmptyState title="No loans match">
@@ -370,7 +382,7 @@ function Users() {
     matchesWords(query, [user.displayName, user.email]),
   );
   return (
-    <Section id="users-heading" title="Neighbours and trusted lenders">
+    <Section id="users-heading" title="Neighbours and Trusted Lenders">
       <div className="mb-4 max-w-80">
         <SearchField
           id="users-find"

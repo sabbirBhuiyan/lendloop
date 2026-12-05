@@ -36,6 +36,8 @@ type NavItem = {
   label: string;
   /** The tab bar's label, where the full one won't fit a phone. */
   short: string;
+  /** Shown instead of `label` on wide screens. */
+  wide?: string;
   icon: LucideIcon;
 };
 
@@ -43,7 +45,13 @@ const NAV: readonly NavItem[] = [
   { href: '/board', label: 'Board', short: 'Board', icon: LayoutGrid },
   { href: '/listings', label: 'My listings', short: 'Listings', icon: Package },
   { href: '/requests', label: 'My requests', short: 'Requests', icon: Send },
-  { href: '/incoming', label: 'Incoming', short: 'Incoming', icon: Inbox },
+  {
+    href: '/incoming',
+    label: 'Incoming',
+    short: 'Incoming',
+    wide: 'Incoming requests',
+    icon: Inbox,
+  },
 ];
 const ADMIN: NavItem = {
   href: '/admin',
@@ -135,7 +143,14 @@ function TopNav() {
               !isActive && 'text-muted hover:bg-paper-3 hover:text-ink',
             )}
           >
-            {item.label}
+            {item.wide ? (
+              <>
+                <span className="xl:hidden">{item.label}</span>
+                <span className="max-xl:hidden">{item.wide}</span>
+              </>
+            ) : (
+              item.label
+            )}
             {item.href === '/incoming' ? <Waiting count={waiting} /> : null}
           </Link>
         );
@@ -211,7 +226,7 @@ function ViewerChips() {
   // Admin needs no chip: the Admin tab says it. Wide screens only.
   return (
     <Chip tone="in" className="max-lg:hidden">
-      <BadgeCheck className="size-3.5" aria-hidden /> Trusted lender
+      <BadgeCheck className="size-3.5" aria-hidden /> Trusted Lender
     </Chip>
   );
 }

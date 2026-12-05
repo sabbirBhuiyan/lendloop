@@ -87,7 +87,7 @@ function ProfileBody({
             <dd>
               <span className="text-green inline-flex items-center gap-1.5 font-medium">
                 <BadgeCheck className="size-4" aria-hidden />
-                Trusted lender
+                Trusted Lender
               </span>
               <span className="block text-sm">Given by a LendLoop admin.</span>
             </dd>

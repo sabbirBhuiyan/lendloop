@@ -4,7 +4,7 @@ import type { Doc } from './_generated/dataModel';
 import { query, type QueryCtx } from './_generated/server';
 import { userMutation, userQuery, type Viewer } from './lib/auth';
 import { readToday } from './lib/clock';
-import { LIMITS, type ToolCategory } from './lib/domain';
+import { LIMITS, TOOL_CATEGORIES, type ToolCategory } from './lib/domain';
 import { appError } from './lib/errors';
 import { occupiedPeriod, toolAvailability } from './lib/loanRules';
 import { log } from './lib/log';
@@ -164,6 +164,39 @@ export const listBoard = userQuery({
           .take(BOARD_LIMIT);
 
     return await toBoardTools(ctx, tools);
+  },
+});
+
+/** Category badges stop here and read "99+". */
+const COUNT_CAP = 99;
+
+/**
+ * Listed tools per category, for the board's filter badges. One bounded
+ * index read per category; at real scale this would be a stored counter.
+ */
+export const categoryCounts = userQuery({
+  args: {},
+  returns: v.object({
+    counts: v.array(
+      v.object({ category: categoryValidator, count: v.number() }),
+    ),
+    cap: v.number(),
+  }),
+  handler: async (ctx) => {
+    const counts = await Promise.all(
+      TOOL_CATEGORIES.map(async (category) => ({
+        category,
+        count: (
+          await ctx.db
+            .query('tools')
+            .withIndex('by_status_category', (q) =>
+              q.eq('status', 'active').eq('category', category),
+            )
+            .take(COUNT_CAP + 1)
+        ).length,
+      })),
+    );
+    return { counts, cap: COUNT_CAP };
   },
 });
 

@@ -125,6 +125,32 @@ describe('listing ownership', () => {
 });
 
 describe('board', () => {
+  it('counts listed tools per category for the filter badges', async () => {
+    const t = newTest();
+    const owner = await createPerson(t, 'Maya');
+    const viewer = await createPerson(t, 'Sam');
+    await owner.as.mutation(api.tools.create, sampleTool);
+    const rakeId = await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Rake',
+      category: 'garden',
+    });
+    await owner.as.mutation(api.tools.create, {
+      ...sampleTool,
+      name: 'Shears',
+      category: 'garden',
+    });
+    await owner.as.mutation(api.tools.remove, { toolId: rakeId });
+
+    const { counts, cap } = await viewer.as.query(api.tools.categoryCounts, {});
+    const countOf = (category: string) =>
+      counts.find((entry) => entry.category === category)?.count;
+    expect(countOf('power_tools')).toBe(1);
+    expect(countOf('garden')).toBe(1);
+    expect(countOf('kitchen')).toBe(0);
+    expect(cap).toBe(99);
+  });
+
   it('filters by category and exposes first names only', async () => {
     const t = newTest();
     const owner = await createPerson(t, 'Maya');

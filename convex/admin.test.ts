@@ -216,3 +216,60 @@ describe('moderation edge cases', () => {
     ).rejects.toThrow(/at least 5/);
   });
 });
+
+describe('needs attention', () => {
+  it('counts what an admin should look at, and only admins see it', async () => {
+    const t = newTest();
+    const admin = await createPerson(t, 'Ada', { role: 'admin' });
+    const lender = await createPerson(t, 'Maya');
+    const borrower = await createPerson(t, 'Sam');
+    const toolId = await lender.as.mutation(api.tools.create, sampleTool);
+    const loanId = await borrower.as.mutation(api.loans.request, {
+      toolId,
+      startDate: '2026-06-12',
+      endDate: '2026-06-13',
+    });
+    await lender.as.mutation(api.loans.approve, { loanId });
+
+    const calm = await admin.as.query(api.admin.attention, {});
+    expect(calm).toMatchObject({
+      failedDeliveries: 0,
+      recentFailedRuns: 0,
+      overdueLoans: 0,
+    });
+
+    vi.setSystemTime(new Date('2026-06-16T08:00:00Z'));
+    await t.mutation(internal.clock.tick, {});
+    await t.run(async (ctx) => {
+      await ctx.db.insert('outbox', {
+        type: 'loan.approved',
+        loanId,
+        recipient: 'borrower',
+        status: 'dead',
+        attempts: 5,
+        nextAttemptAt: Date.now(),
+      });
+      const day = 86_400_000;
+      for (const [executionId, ago] of [
+        ['recent', day],
+        ['old', 30 * day],
+      ] as const) {
+        await ctx.db.insert('workflowFailures', {
+          executionId,
+          workflowName: 'Loan event notification',
+          message: 'SMTP down',
+          occurredAt: Date.now() - ago,
+        });
+      }
+    });
+
+    expect(await admin.as.query(api.admin.attention, {})).toMatchObject({
+      failedDeliveries: 1,
+      recentFailedRuns: 1,
+      overdueLoans: 1,
+    });
+    await expect(borrower.as.query(api.admin.attention, {})).rejects.toThrow(
+      /administrator/,
+    );
+  });
+});

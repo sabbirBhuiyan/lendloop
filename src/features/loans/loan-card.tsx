@@ -53,7 +53,7 @@ export function LoanToolCell({
       {person.isTrustedLender ? (
         <BadgeCheck
           className="text-green size-3.5"
-          aria-label="Trusted lender"
+          aria-label="Trusted Lender"
         />
       ) : null}
     </>

@@ -62,7 +62,19 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: isLocalConvex,
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Email images load each time a message is opened; they rarely change.
+      {
+        source: '/email/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400, stale-while-revalidate=604800',
+          },
+        ],
+      },
+    ];
   },
   turbopack: {
     rules: {

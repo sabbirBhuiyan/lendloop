@@ -202,6 +202,65 @@ export const automationHealth = adminQuery({
   },
 });
 
+/** Counts stop here; the strip shows "100+". */
+const ATTENTION_CAP = 100;
+/** n8n prunes failed runs after 7 days; the strip looks back as far. */
+const RECENT_FAILURE_DAYS = 7;
+
+/**
+ * What needs an admin now, as counts for the strip at the top of Admin.
+ * Each read is bounded and uses an index; nothing personal is returned.
+ */
+export const attention = adminQuery({
+  args: {},
+  returns: v.object({
+    failedDeliveries: v.number(),
+    recentFailedRuns: v.number(),
+    overdueLoans: v.number(),
+    isWebhookConfigured: v.boolean(),
+    oldestQueuedSince: v.union(v.number(), v.null()),
+    cap: v.number(),
+  }),
+  handler: async (ctx) => {
+    const today = await readToday(ctx);
+    const since =
+      Date.parse(`${today}T00:00:00Z`) - RECENT_FAILURE_DAYS * 86_400_000;
+    const [dead, failures, overdue, queued] = await Promise.all([
+      ctx.db
+        .query('outbox')
+        .withIndex('by_status_next', (q) => q.eq('status', 'dead'))
+        .take(ATTENTION_CAP + 1),
+      ctx.db
+        .query('workflowFailures')
+        .order('desc')
+        .take(ATTENTION_CAP + 1),
+      ctx.db
+        .query('loans')
+        .withIndex('by_status_endDate', (q) =>
+          q.eq('status', 'approved').lt('endDate', today),
+        )
+        .take(ATTENTION_CAP + 1),
+      ctx.db
+        .query('outbox')
+        .withIndex('by_status_next', (q) => q.eq('status', 'pending'))
+        .take(50),
+    ]);
+    return {
+      failedDeliveries: dead.length,
+      recentFailedRuns: failures.filter((run) => run.occurredAt >= since)
+        .length,
+      overdueLoans: overdue.length,
+      isWebhookConfigured: isOutboundConfigured(),
+      // A timestamp, not an age: queries must not read the clock.
+      oldestQueuedSince:
+        queued.length > 0
+          ? Math.min(...queued.map((event) => event._creationTime))
+          : null,
+      cap: ATTENTION_CAP,
+    };
+  },
+});
+
 /** Re-queue a dead-lettered event (e.g. after fixing n8n configuration). */
 export const retryDelivery = adminMutation({
   args: { outboxId: v.id('outbox') },

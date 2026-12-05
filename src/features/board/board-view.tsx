@@ -20,6 +20,7 @@ import {
   PillTab,
   usePillMarker,
 } from '@/components/ui/pill-marker';
+import { ScrollRow } from '@/components/ui/scroll-row';
 import { SearchField } from '@/components/ui/search-field';
 import {
   Button,
@@ -94,6 +95,26 @@ export function BoardView() {
     (loaded === undefined && lastLoaded !== undefined) ||
     query.trim() !== search;
   const me = useQuery(api.users.me);
+  const categoryCounts = useQuery(api.tools.categoryCounts);
+  // Hidden while searching: they count the whole board, not the results.
+  const badge = (category?: ToolCategory) => {
+    if (!categoryCounts || search) return null;
+    const { counts, cap } = categoryCounts;
+    const shown = category
+      ? counts.filter((entry) => entry.category === category)
+      : counts;
+    const total = shown.reduce(
+      (sum, entry) => sum + Math.min(entry.count, cap),
+      0,
+    );
+    const isCapped = shown.some((entry) => entry.count > cap);
+    return (
+      <span className="pill-count">
+        {total}
+        {isCapped ? '+' : null}
+      </span>
+    );
+  };
   const tabsRef = usePillMarker<HTMLDivElement>(category ?? 'all');
   const [requesting, setRequesting] = useState<BoardTool | null>(null);
   const [removing, setRemoving] = useState<BoardTool | null>(null);
@@ -185,27 +206,34 @@ export function BoardView() {
           value={query}
           onChange={setQuery}
         />
-        <div
-          ref={tabsRef}
-          role="group"
-          aria-label="Filter by category"
-          className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
-        >
-          <PillMarker />
-          <PillTab isActive={!category} onClick={() => setCategory(undefined)}>
-            All
-          </PillTab>
-          {TOOL_CATEGORIES.map((value) => (
+        <ScrollRow rowRef={tabsRef} activeKey={category ?? 'all'}>
+          <div
+            ref={tabsRef}
+            role="group"
+            aria-label="Filter by category"
+            className="scroll-row relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1"
+          >
+            <PillMarker />
             <PillTab
-              key={value}
-              isActive={category === value}
-              onClick={() => setCategory(value)}
+              isActive={!category}
+              onClick={() => setCategory(undefined)}
             >
-              <CategoryGlyph category={value} />
-              {CATEGORY_LABELS[value]}
+              All
+              {badge()}
             </PillTab>
-          ))}
-        </div>
+            {TOOL_CATEGORIES.map((value) => (
+              <PillTab
+                key={value}
+                isActive={category === value}
+                onClick={() => setCategory(value)}
+              >
+                <CategoryGlyph category={value} />
+                {CATEGORY_LABELS[value]}
+                {badge(value)}
+              </PillTab>
+            ))}
+          </div>
+        </ScrollRow>
       </div>
 
       {tools === undefined ? (
@@ -432,7 +460,7 @@ function ToolRow({
           {tool.owner.isTrustedLender ? (
             <BadgeCheck
               className="text-green size-4"
-              aria-label="Trusted lender"
+              aria-label="Trusted Lender"
             />
           ) : null}
         </span>
