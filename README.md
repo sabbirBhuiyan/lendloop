@@ -38,26 +38,32 @@ A neighbourhood tool-lending board. Neighbours list tools, request them for a da
 
 ## 1. Quick start
 
-**Prerequisites:** Node 22+, pnpm, Docker, a free [Clerk](https://clerk.com) account. A Convex account is optional: `npx convex dev` can run a local backend without one.
+**Prerequisites:** Node 22+, pnpm (`corepack enable` provides it), Docker Desktop (running), openssl, and a free [Clerk](https://clerk.com) account. No Convex account is needed: `npx convex dev` can run a local backend. About 10 minutes end to end.
 
 ```bash
+git clone https://github.com/sabbirBhuiyan/lendloop.git && cd lendloop
 pnpm install
 
-# 1. Convex: pick "start without an account" (local) or log in (cloud).
-#    Writes CONVEX_DEPLOYMENT / NEXT_PUBLIC_CONVEX_URL to .env.local.
+# 1. Clerk: create an app and copy its keys (see "Clerk setup" below).
+
+# 2. Convex: choose "start without an account" for a local backend.
+#    It creates .env.local with the Convex URLs, then stops with
+#    "CLERK_JWT_ISSUER_DOMAIN ... not set". That's expected: set it, then run again.
+npx convex dev
+npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
 npx convex dev            # leave running in its own terminal
 
-# 2. Clerk (see "Clerk setup" below), then:
-npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
-#    and add NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY + CLERK_SECRET_KEY to .env.local
+# 3. Add the two Clerk keys to the .env.local that Convex just created:
+#    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+#    CLERK_SECRET_KEY=sk_test_...
 
-# 3. Generate HMAC secrets and wire them into both Convex and n8n
+# 4. In a second terminal: generate the HMAC secrets and wire them into Convex and n8n
 pnpm setup:local
 
-# 4. Start n8n + Mailpit (imports and publishes the workflows automatically)
+# 5. Start n8n + Mailpit (imports and publishes the workflows automatically)
 pnpm automation:up
 
-# 5. Demo data and the web app
+# 6. Demo data and the web app
 pnpm seed
 pnpm dev                  # http://localhost:3000
 ```
@@ -88,7 +94,7 @@ pnpm dev                  # http://localhost:3000
 ### Try the whole flow
 
 1. Sign in, go to **Board**, request a tool from a demo neighbour (Maya, Sam or Priya). Mailpit receives _"&lt;your first name&gt; wants to borrow your …"_ addressed to that neighbour, and your request shows **"Maya notified by email, just now"** (named for whoever you asked).
-2. To act as a lender, list a tool under **My listings**. Sign in as a second user (another browser profile) and request it. Approve it under **Incoming**.
+2. To act as a lender, list a tool under **My listings**. Sign in as a second user (another browser profile or a private window) and request it. Approve it under **Incoming requests**. No second inbox is needed: in a Clerk development app, any address containing `+clerk_test` (for example `jamie+clerk_test@example.com`) signs up with the code `424242`.
 3. Overdue reminders:
    ```bash
    npx convex run seed:demo '{"borrowerEmail":"<your sign-in email>"}'  # makes you borrower of an overdue loan
@@ -101,6 +107,18 @@ pnpm dev                  # http://localhost:3000
    ```
    The **Admin** tab shows all loans, Trusted Lender grants and revokes (each with an optional reason for the audit log), moderation with a required, audited reason, the audit log, and **automation health**: queued and failed deliveries with a _Retry_ button, and failed n8n runs reported by the error workflow.
 5. Chaos test: `docker compose --env-file n8n/.env stop mailpit`, then make a request. n8n retries 3 times, writes back `failed`, and the loan shows _"Couldn't notify Maya"_ on your request (Admin sees _"Couldn't notify lender"_). The error workflow reports the failed run to the Admin page. `docker compose --env-file n8n/.env start mailpit` restores it.
+
+### If something doesn't work
+
+| Symptom                                                | Fix                                                                                                                                                        |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in loops, or "Not authenticated" after signing in | `CLERK_JWT_ISSUER_DOMAIN` doesn't match the Clerk Frontend API URL, or the Convex integration isn't activated in Clerk (Clerk setup, step 2).              |
+| Yellow _"Add a verified email…"_ banner                | The session token lacks the `email` / `given_name` claims (Clerk setup, step 4). Sign out and in again after adding them.                                  |
+| No email in Mailpit                                    | Is `pnpm automation:up` running (`docker compose --env-file n8n/.env ps`)? The **Automation** section of the Admin page shows queued or failed deliveries. |
+| `pnpm setup:local` fails                               | It needs `npx convex dev` to have run once, and `openssl` on the PATH.                                                                                     |
+| `pnpm automation:up` complains about `n8n/.env`        | Run `pnpm setup:local` first: it creates that file.                                                                                                        |
+| A port is taken (3000, 5678, 8025)                     | Stop whatever uses it, or run the app on another port with `pnpm dev -p 3001` and `APP_URL=http://localhost:3001 pnpm setup:local`.                        |
+| Starting over                                          | `docker compose --env-file n8n/.env down -v` (removes n8n's data, which is tied to its key), delete `n8n/.env`, then repeat from step 4.                   |
 
 ---
 

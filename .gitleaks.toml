@@ -1,0 +1,12 @@
+# Default rules, minus known placeholders and test-only values.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders and test fixtures, not real secrets"
+regexes = [
+  '''^pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk$''',
+  '''^sk_test_placeholder$''',
+  '''^test-(outbound|inbound)-secret-[0-9a-f]+$''',
+  '''^[A-Z0-9_]+=$''',
+]
