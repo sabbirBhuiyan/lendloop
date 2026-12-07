@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  agentRules: false,
   images: {
     remotePatterns: photoOrigin
       ? [
